@@ -16,7 +16,8 @@ et l'administration : universités, organismes de recherche (CNRS…), services 
 
 > [!WARNING]
 > Version d'essai, non signée. Testée sur macOS (Apple Silicon). L'AppImage Linux démarre, mais la VM
-> n'a pas été essayée sous Linux. Le script Windows est écrit mais **n'a pas encore été essayé**.
+> n'a pas été essayée sous Linux. L'installateur Windows fonctionne, mais la VM (WSL2) n'y a pas
+> encore été essayée.
 
 ## Installer le paquet
 
@@ -49,6 +50,15 @@ Pour la VM des agents (Lima, QEMU et KVM requis), extrayez le script et lancez-l
 ```sh
 sudo pacman -U OpenBot-Education-*-x64.pacman
 "/opt/OpenBot Education/resources/vm/setup-vm.sh"   # VM des agents : sudo pacman -S lima qemu-full
+```
+
+**Windows 10/11 (x64)** : `OpenBot-Education-…-x64.exe`. Il n'est pas signé : si Windows SmartScreen
+l'arrête, choisissez « Informations complémentaires », puis « Exécuter quand même ». Pour la VM des agents,
+il faut WSL 2.4.4 ou plus (`wsl --install`, puis `wsl --update`) et la virtualisation activée dans le
+BIOS/UEFI (VT-x ou AMD-V). Ensuite, dans PowerShell :
+
+```powershell
+powershell -ExecutionPolicy Bypass -File "$env:LOCALAPPDATA\Programs\OpenBot Education\resources\vm\setup-vm.ps1"
 ```
 
 Le script télécharge les sources de la même version et les installe dans la VM.
