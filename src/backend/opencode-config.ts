@@ -4,6 +4,7 @@ import {
   type CustomProviderModel,
   customModelKey,
 } from "@openbot/contracts/ipc";
+import { ALBERT_PROVIDER_ID, LOCAL_EDITION } from "./local-edition";
 
 export interface CustomProviderConfig {
   readonly id: string;
@@ -76,6 +77,7 @@ interface OpenCodeConfig {
   readonly provider?: Readonly<Record<string, OpenCodeProviderEntry | OpenCodeKeyEntry>>;
   readonly providers?: Readonly<Record<string, OpenCodeNativeProviderEntry>>;
   readonly experimental?: { readonly image_generate: false; readonly video_generate: false };
+  readonly enabled_providers?: readonly string[];
 }
 
 export type OpenCodeConfigBase = Omit<OpenCodeConfig, "agent" | "provider" | "providers">;
@@ -255,7 +257,14 @@ function mergeOpenCodeConfig(
     agent: OPENCODE_TITLE_OFF,
     ...(Object.keys(entries).length > 0 ? { provider: entries } : {}),
     ...(native ? { providers: native } : {}),
+    ...(LOCAL_EDITION ? { enabled_providers: localEnabledProviders(providers) } : {}),
   };
+}
+
+// Édition locale : OpenCode ne sert qu'aux points d'accès enregistrés (Albert), jamais à ses modèles gratuits.
+// Sans point d'accès, l'id d'Albert seul n'active rien : la liste reste vide.
+function localEnabledProviders(providers: readonly CustomProviderConfig[]): string[] {
+  return providers.length > 0 ? providers.map((provider) => provider.id) : [ALBERT_PROVIDER_ID];
 }
 
 export function clearedInheritedOpenCodeKeyEnv(apiKey: string | null): Record<string, string> {

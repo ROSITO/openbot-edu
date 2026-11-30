@@ -3,12 +3,15 @@ import { sourceText } from "@openbot/i18n/source";
 import { app, net } from "electron";
 import { CentralAuthManager, readCentralAuthApiUrl, readMobileConnectApiUrl } from "./central-auth-manager";
 import type { CompanySignInBrowser } from "./company-sign-in-browser";
+import { LOCAL_EDITION } from "./local-edition";
 import {
   createSecretStorage,
   SECRET_STORAGE_KEY_FILE,
   type SecretStorage,
   type SecretStorageCipher,
 } from "./secret-storage-cipher";
+
+export { LOCAL_EDITION };
 
 const CENTRAL_AUTH_FILE = "openbot-central-auth-v1.bin";
 
@@ -63,5 +66,6 @@ export function createCentralAuthManager(options: {
     keyringChanged: () => secretStorage().madeKeyFile(),
     ...(options.companySignInBrowser ? { companySignInBrowser: options.companySignInBrowser } : {}),
     confirmSessionAtStart: options.confirmSessionAtStart,
+    localOnly: LOCAL_EDITION,
   });
 }

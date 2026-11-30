@@ -114,7 +114,20 @@ interface CentralAuthManagerOptions {
   emailCodeRequestTimeoutMs?: number;
   companySignInBrowser?: CompanySignInBrowser | null;
   confirmSessionAtStart?: boolean;
+  /** Édition locale : pas de service de comptes, un seul utilisateur local, aucune requête réseau. */
+  localOnly?: boolean;
 }
+
+// ponytail: un seul utilisateur local par poste ; des profils multiples demanderaient un vrai annuaire local.
+export const LOCAL_USER: CentralAuthUser = {
+  id: "00000000-0000-4000-8000-000000000001",
+  email: "utilisateur@poste.invalid",
+  name: null,
+  avatarUrl: null,
+  analyticsEnabled: false,
+};
+
+const refuseNetwork: AuthFetcher = () => Promise.reject(new TypeError("Local edition: no account service."));
 
 interface StoredMobileConnectLink {
   host: MobileConnectHostBinding;
@@ -239,7 +252,7 @@ export class CentralAuthManager extends EventEmitter<CentralAuthEvents> {
 
   constructor(options: CentralAuthManagerOptions) {
     super();
-    const fetcher = detectBlockingNetwork(options.fetch ?? fetch, options.apiUrl);
+    const fetcher = options.localOnly ? refuseNetwork : detectBlockingNetwork(options.fetch ?? fetch, options.apiUrl);
     this.#transport = CentralAuthTransport.layer(fetcher);
     this.#options = {
       ...options,
@@ -253,6 +266,7 @@ export class CentralAuthManager extends EventEmitter<CentralAuthEvents> {
       emailCodeRequestTimeoutMs: options.emailCodeRequestTimeoutMs ?? EMAIL_CODE_REQUEST_TIMEOUT_MS,
       companySignInBrowser: options.companySignInBrowser ?? null,
       confirmSessionAtStart: options.confirmSessionAtStart ?? false,
+      localOnly: options.localOnly ?? false,
     };
   }
 
@@ -1719,6 +1733,7 @@ export class CentralAuthManager extends EventEmitter<CentralAuthEvents> {
   readonly #initialize = Effect.fn("CentralAuth.initialize")(function* (
     this: CentralAuthManager,
   ): Effect.fn.Return<CentralAuthState, CentralAuthOperationError, CentralAuthTransport> {
+    if (this.#options.localOnly) return this.#setState({ status: "signed_in", user: structuredClone(LOCAL_USER) });
     this.#setState({ status: "loading" });
     let keyringChanged = false;
     if (this.#options.canPersist()) {
@@ -2295,6 +2310,7 @@ export class CentralAuthManager extends EventEmitter<CentralAuthEvents> {
         }
       }
       yield* this.#clearStoredSessionEffect();
+      if (this.#options.localOnly) return this.#setState({ status: "signed_in", user: structuredClone(LOCAL_USER) });
       return this.#setState({ status: "signed_out" });
     },
     (operation) => this.#owned(operation),

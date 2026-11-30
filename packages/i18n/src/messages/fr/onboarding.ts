@@ -118,4 +118,13 @@ export const messages = {
   "onboarding.server.hint":
     "La connexion reste sur le serveur. Vous pourrez changer le fournisseur de chaque agent plus tard.",
   "onboarding.server.continue": "Continuer",
+  "onboarding.albert.title": "Connecter Albert",
+  "onboarding.albert.description":
+    "Albert est l’IA de l’État. Collez votre clé d’API Albert : elle reste chiffrée sur cet ordinateur.",
+  "onboarding.albert.label": "Clé d’API Albert",
+  "onboarding.albert.submit": "Continuer",
+  "onboarding.albert.checking": "Vérification de la clé",
+  "onboarding.albert.rejected":
+    "Albert a refusé cette clé, ou ne propose aucun modèle de conversation. Vérifiez la clé et réessayez.",
+  "onboarding.albert.failed": "Impossible de configurer Albert. Réessayez.",
 } as const satisfies PartialTranslation<typeof source>;

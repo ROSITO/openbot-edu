@@ -113,4 +113,12 @@ export const messages = defineMessages("onboarding", {
   "onboarding.server.label": "Choose the AI provider of this server",
   "onboarding.server.hint": "The sign-in stays on the server. You can change the provider of each agent later.",
   "onboarding.server.continue": "Continue",
+  "onboarding.albert.title": "Connect Albert",
+  "onboarding.albert.description":
+    "Albert is the French State AI. Paste your Albert API key: it stays encrypted on this computer.",
+  "onboarding.albert.label": "Albert API key",
+  "onboarding.albert.submit": "Continue",
+  "onboarding.albert.checking": "Checking the key",
+  "onboarding.albert.rejected": "Albert refused this key, or it gives no chat model. Check the key and try again.",
+  "onboarding.albert.failed": "Albert could not be set up. Try again.",
 });

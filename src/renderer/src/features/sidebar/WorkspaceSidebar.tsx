@@ -17,6 +17,7 @@ import { appPort } from "../../app-port";
 import { type ChatHistoryEntry, chatHistoryKeys } from "../../chat-history";
 import { useLayout } from "../../layout";
 import { DirectConversation } from "../../lazy-views";
+import { LOCAL_EDITION } from "../../local-edition";
 import { useNavigation } from "../../navigation";
 import { usePlatform } from "../../platform";
 import { useTurns } from "../../turns";
@@ -192,9 +193,10 @@ export function WorkspaceSidebar(props: { peopleEnabled: boolean }) {
   const chromeExtensionCardShown = createMemo(
     () => centralAuth().status === "signed_in" && !chromeExtensionDismissed(),
   );
+  // Édition locale : aucune annonce (extension Chrome, app mobile, communauté, offre de serveur).
   const promoCards = createMemo(() => [
-    ...(chromeExtensionCardShown() ? [chromeExtensionCard] : []),
-    ...(mobileAppDismissed() ? [] : [mobileAppPromoCard]),
+    ...(LOCAL_EDITION ? [] : chromeExtensionCardShown() ? [chromeExtensionCard] : []),
+    ...(LOCAL_EDITION || mobileAppDismissed() ? [] : [mobileAppPromoCard]),
   ]);
   const communityCard = createCommunityCardVisibility();
   const alertCards = createSidebarAlertCards(activeServer);
@@ -375,6 +377,7 @@ export function WorkspaceSidebar(props: { peopleEnabled: boolean }) {
             </Show>
             <Show
               when={
+                !LOCAL_EDITION &&
                 !platform.landingPreview &&
                 !alertCards.shown() &&
                 promoCards().length === 0 &&
@@ -407,13 +410,15 @@ export function WorkspaceSidebar(props: { peopleEnabled: boolean }) {
             : undefined
         }
       />
-      <ServerUpgradeOffer
-        billing={appPort().billing}
-        card={alertCards.storageCard.card()}
-        server={activeServer()}
-        blocked={serverSettingsOpen()}
-        onFreeUpSpace={(serverId) => openServerSettings(serverId, null, "storage")}
-      />
+      <Show when={!LOCAL_EDITION}>
+        <ServerUpgradeOffer
+          billing={appPort().billing}
+          card={alertCards.storageCard.card()}
+          server={activeServer()}
+          blocked={serverSettingsOpen()}
+          onFreeUpSpace={(serverId) => openServerSettings(serverId, null, "storage")}
+        />
+      </Show>
     </>
   );
 }

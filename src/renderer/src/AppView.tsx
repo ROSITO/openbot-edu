@@ -5,6 +5,7 @@ import { createEffect, createMemo, createSignal, Loading, Show } from "solid-js"
 import { appPort } from "./app-port";
 import { useAuth } from "./features/account/account-context";
 import { useProviderDetection } from "./features/custom-providers/provider-detection-context";
+import { AlbertKeyStep } from "./features/onboarding/AlbertKeyStep";
 import { createLanguageStep } from "./features/onboarding/language-step";
 import { useSetup } from "./features/onboarding/onboarding-context";
 import { SetupReadError } from "./features/onboarding/SetupReadError";
@@ -19,6 +20,7 @@ import { QuitShortcutHint } from "./features/window/QuitShortcutHint";
 import { startsAfterRestart } from "./features/window/restarted-start";
 import { useI18n } from "./i18n-context";
 import { AccountLogin, FirstRunFlow, InitialSetup, LanguageStep } from "./lazy-views";
+import { LOCAL_EDITION } from "./local-edition";
 import { usePlatform } from "./platform";
 import { reportWorkspaceReady } from "./renderer-timing";
 import { startupLoadingScene } from "./startup-animation-preference";
@@ -143,26 +145,34 @@ export function AppAccessGate() {
                     <Show
                       when={setup.pendingInviteUrl().trim()}
                       fallback={
-                        <Loading fallback={<LoadingScreen />}>
-                          <FirstRunFlow
-                            {...setupProviders}
-                            state={
-                              setup.setupState() ?? { completed: false, preferredProvider: null, preferredModel: null }
-                            }
-                            platform={platform.appInfo()?.platform ?? "darwin"}
-                            onSave={setup.saveSetup}
-                            onAnalyticsChoice={(enabled, chosen) =>
-                              settings.updateGeneralSettings(
-                                { ...settings.generalSettings(), productAnalytics: enabled },
-                                { analyticsChosen: chosen },
-                              )
-                            }
-                            onProviderStepShown={detection.scanOnce}
-                            logoVariant={platform.appInfo()?.variant ?? "production"}
-                            existingServers={accountServers()}
-                            onOpenServer={openServerDuringSetup}
-                          />
-                        </Loading>
+                        LOCAL_EDITION ? (
+                          <AlbertKeyStep />
+                        ) : (
+                          <Loading fallback={<LoadingScreen />}>
+                            <FirstRunFlow
+                              {...setupProviders}
+                              state={
+                                setup.setupState() ?? {
+                                  completed: false,
+                                  preferredProvider: null,
+                                  preferredModel: null,
+                                }
+                              }
+                              platform={platform.appInfo()?.platform ?? "darwin"}
+                              onSave={setup.saveSetup}
+                              onAnalyticsChoice={(enabled, chosen) =>
+                                settings.updateGeneralSettings(
+                                  { ...settings.generalSettings(), productAnalytics: enabled },
+                                  { analyticsChosen: chosen },
+                                )
+                              }
+                              onProviderStepShown={detection.scanOnce}
+                              logoVariant={platform.appInfo()?.variant ?? "production"}
+                              existingServers={accountServers()}
+                              onOpenServer={openServerDuringSetup}
+                            />
+                          </Loading>
+                        )
                       }
                     >
                       <Loading fallback={<LoadingScreen />}>
@@ -196,6 +206,7 @@ export function AppAccessGate() {
       </Show>
       <WhatsNewOverlay
         ready={
+          !LOCAL_EDITION &&
           !platform.chatWindow &&
           !updateRequired() &&
           !splashShown() &&

@@ -1,3 +1,73 @@
+# OpenBot Éducation
+
+Édition d'[OpenBot](https://github.com/nightly-labs/openbot) pour l'enseignement supérieur, la recherche
+et l'administration : universités, organismes de recherche (CNRS…), services de l'État.
+
+- **Aucun compte OpenBot.** Rien ne passe par les serveurs d'OpenBot. La télémétrie, les annonces et les
+  offres d'hébergement sont retirées.
+- **Fournisseurs « souverains » d'abord**, dans cet ordre : Mistral (Le Chat, dont Emmy au CNRS),
+  [Albert](https://albert.api.etalab.gouv.fr) (l'IA de l'État, via OpenCode), puis les abonnements Pro ou
+  Team de Claude et de ChatGPT. Les autres fournisseurs sont éteints, et chacun peut les rallumer dans les
+  réglages.
+- **Premier lancement** : un seul écran, qui demande la clé d'API Albert, puis la création d'un agent.
+- **Agents dans une machine virtuelle** (Lima sur macOS et Linux, WSL2 sur Windows). La VM ne voit qu'un
+  dossier de l'ordinateur, `OpenBot-Partage`. Son pare-feu ne laisse sortir que les services d'IA
+  autorisés (`resources/vm/openbot-egress`). Elle démarre avec l'appli et s'arrête à sa fermeture.
+
+> [!WARNING]
+> Version d'essai, non signée et sans paquet installable : elle se lance depuis les sources. Testée
+> sur macOS (Apple Silicon). Les scripts Linux et Windows sont écrits mais **n'ont pas encore été essayés**.
+
+## Installer
+
+Il faut [Git](https://git-scm.com) et [Bun](https://bun.sh) 1.4.2.
+
+```sh
+git clone https://github.com/ROSITO/openbot-edu.git
+cd openbot-edu
+bun install
+bun run build
+```
+
+### La machine virtuelle
+
+| Système | Prérequis | Commande |
+| --- | --- | --- |
+| macOS (13 ou plus) | [Lima](https://lima-vm.io) : `brew install lima` | `./scripts/vm/setup-vm.sh` |
+| Linux | Lima, QEMU et KVM ([installation](https://lima-vm.io/docs/installation/)) | `./scripts/vm/setup-vm.sh` |
+| Windows 10/11 | WSL 2.4.4 ou plus : `wsl --install`, puis `wsl --update` | `powershell -ExecutionPolicy Bypass -File scripts\vm\setup-vm.ps1` |
+
+Le script crée la VM `openbot-edu` (Ubuntu 24.04, 4 processeurs, 4 Go de mémoire, disque de 30 Go
+alloué à l'usage). Il y installe OpenBot et le pare-feu. La première fois, comptez 10 à 20 minutes et
+environ 5 Go. Relancez-le après un `git pull` pour mettre à jour OpenBot dans la VM.
+
+Sans VM, l'appli fonctionne aussi : les agents tournent alors directement sur l'ordinateur.
+`OPENBOT_EDU_VM=0` force ce mode.
+
+### Lancer
+
+```sh
+bun run start
+```
+
+Au premier lancement, collez votre clé d'API Albert. L'appli crée le serveur « Machine virtuelle »
+dans la VM, y enregistre la clé, puis ouvre la création d'agent. La clé reste chiffrée dans la VM.
+
+## Licence
+
+OpenBot et cette édition sont sous [PolyForm Noncommercial 1.0.0](LICENSE). Elle permet l'usage par
+les établissements d'enseignement, les organismes publics de recherche et les institutions publiques,
+quel que soit leur financement. Tout usage commercial demande une licence de Synthetify Labs
+(licenses@openbot.run). Voir aussi [NOTICE](NOTICE).
+
+Required Notice: Copyright 2026 Synthetify Labs spółka z ograniczoną odpowiedzialnością.
+
+Required Notice: For a commercial license, contact licenses@openbot.run.
+
+---
+
+*Le README d'origine d'OpenBot suit.*
+
 # OpenBot
 
 [![CI](https://github.com/nightly-labs/openbot/actions/workflows/ci.yml/badge.svg)](https://github.com/nightly-labs/openbot/actions/workflows/ci.yml)

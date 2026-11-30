@@ -89,6 +89,12 @@ export function CustomProviderPresetDialog(props: CustomProviderPresetDialogProp
 
   const modelRows: readonly PresetRow[] = [
     {
+      id: "albert",
+      icon: () => <Globe2 />,
+      title: () => t("customProvider.preset.albert"),
+      description: () => t("customProvider.preset.albertDescription"),
+    },
+    {
       id: "ollama",
       icon: () => <HardDrive />,
       title: () => t("customProvider.preset.ollama"),

@@ -159,9 +159,10 @@ export function createSetupProviders(
   const providerOptions = createMemo<ProviderPickerOption[]>(() =>
     SETUP_PROVIDERS.filter(
       (provider) =>
-        !props.hostProviders ||
-        !isLocalOnlyProvider(provider.id) ||
-        props.agentStatus.providers?.some((candidate) => candidate.id === provider.id) === true,
+        props.agentStatus.providers?.find((candidate) => candidate.id === provider.id)?.off !== true &&
+        (!props.hostProviders ||
+          !isLocalOnlyProvider(provider.id) ||
+          props.agentStatus.providers?.some((candidate) => candidate.id === provider.id) === true),
     ).map((provider) => {
       const status = props.agentStatus.providers?.find((candidate) => candidate.id === provider.id);
       const runtime = props.providerRuntimeStatuses?.[provider.id];

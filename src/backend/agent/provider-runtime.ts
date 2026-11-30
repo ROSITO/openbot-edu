@@ -2181,10 +2181,27 @@ export class ProviderRuntime implements ProviderPort {
   ): Effect.fn.Return<CustomProviderRestart> {
     this.#environmentReloadPending.delete(harness);
     this.#environmentReloadWaitsSince.delete(harness);
+    // A start already under way read the old endpoints: start again once it ends.
+    const pending = this.#providerStarts.get(harness);
+    if (pending && this.#hasNewEndpoint(harness)) {
+      yield* Deferred.await(pending).pipe(
+        Effect.ignore,
+        // The ended start leaves the map just after it completes: drop it first, or the new start joins it.
+        Effect.andThen(
+          Effect.sync(() => {
+            if (this.#providerStarts.get(harness) === pending) this.#providerStarts.delete(harness);
+          }),
+        ),
+        Effect.andThen(this.#startProvider(harness, { preserveCheckErrors: true })),
+        Effect.ignore,
+        Effect.forkIn(this.#scope),
+      );
+      return "restarted";
+    }
     if (!this.#clients.has(harness)) {
       if (this.#released.has(harness))
         yield* this.ensureProvider(harness).pipe(Effect.ignore, Effect.forkIn(this.#scope));
-      else if (this.#waitsForEndpoint(harness)) {
+      else if (this.#waitsForEndpoint(harness) || this.#hasNewEndpoint(harness)) {
         yield* this.#startProvider(harness, { preserveCheckErrors: true }).pipe(
           Effect.ignore,
           Effect.forkIn(this.#scope),
@@ -2206,6 +2223,18 @@ export class ProviderRuntime implements ProviderPort {
     }
     return "restarted";
   }, Effect.uninterruptible).bind(this);
+
+  /** The harness has endpoints now, but it did not start (it failed with none, or it is starting with none). */
+  #hasNewEndpoint(harness: CustomProviderHarness): boolean {
+    const state = this.#status.providers?.find((status) => status.id === harness)?.state;
+    return (
+      !this.#off.has(harness) &&
+      (state === "error" || this.#providerStarts.has(harness)) &&
+      !this.#cliLogin.has(harness) &&
+      !this.#providerConnectionCommands.has(harness) &&
+      customProvidersOn(this.#credentials.customProviders, harness)().length > 0
+    );
+  }
 
   #waitsForEndpoint(harness: CustomProviderHarness): boolean {
     return (

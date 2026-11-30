@@ -123,6 +123,7 @@
     "dev:prepare": "bun scripts/prepare-dev-environment.ts",
     "dev:bootstrap": "bun scripts/prepare-dev-environment.ts",
     "dev": "bun scripts/dev-services.ts app",
+    "start": "electron .",
     "dev:api": "bun scripts/dev-services.ts api",
     "dev:apns-key": "bun scripts/dev-apns-key.ts",
     "dev:test-client": "bun scripts/dev-services.ts test-client",

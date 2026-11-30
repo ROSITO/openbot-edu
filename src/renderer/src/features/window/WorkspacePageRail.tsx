@@ -10,6 +10,7 @@ import { createSignal, Show } from "solid-js";
 import { appPort } from "../../app-port";
 import { useLayout } from "../../layout";
 import { WorkflowsPage } from "../../lazy-views";
+import { LOCAL_EDITION } from "../../local-edition";
 import { usePlatform } from "../../platform";
 import { useCreditModels } from "../credits/credits-context";
 import { useCustomAgents } from "../custom-agents/custom-agents-context";
@@ -187,12 +188,15 @@ export function WorkspacePageRail(props: { hidden: boolean }) {
         </>
       }
       help={
-        <RailHelpMenu
-          version={whatsNew.state.version}
-          onOpenWhatsNew={whatsNew.reopen}
-          onOpenLink={(destination) => void appPort().openExternal(destination)}
-          onOpenUrl={appPort().openUrl}
-        />
+        // Édition locale : pas de menu Aide (Discord, guides, nouveautés et signalements vont chez OpenBot).
+        LOCAL_EDITION ? null : (
+          <RailHelpMenu
+            version={whatsNew.state.version}
+            onOpenWhatsNew={whatsNew.reopen}
+            onOpenLink={(destination) => void appPort().openExternal(destination)}
+            onOpenUrl={appPort().openUrl}
+          />
+        )
       }
     />
   );

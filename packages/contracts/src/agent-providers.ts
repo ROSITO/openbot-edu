@@ -163,7 +163,7 @@ const AGENT_PROVIDER_DESCRIPTOR_TABLE = {
   },
   opencode: {
     id: "opencode",
-    displayName: "OpenCode",
+    displayName: "Albert",
     cliName: "OpenCode CLI",
     onboardingDescription: "Free models, no account needed",
     signInMessage: "OpenCode listed no model. Add an OpenCode Go key to continue.",
@@ -511,9 +511,17 @@ const AGENT_PROVIDER_DESCRIPTOR_TABLE = {
   },
 } as const satisfies Record<AgentProviderId, AgentProviderDescriptor>;
 
+/** Édition Éducation : ces fournisseurs passent en tête des listes, dans cet ordre (Albert est servi par OpenCode). */
+const EDITION_PROVIDER_ORDER: readonly AgentProviderId[] = ["mistral", "opencode", "claude", "codex"];
+
+function editionRank(provider: AgentProviderId): number {
+  const index = EDITION_PROVIDER_ORDER.indexOf(provider);
+  return index === -1 ? EDITION_PROVIDER_ORDER.length : index;
+}
+
 export const AGENT_PROVIDER_DESCRIPTORS: readonly AgentProviderDescriptor[] = AGENT_PROVIDERS.map(
   (provider) => AGENT_PROVIDER_DESCRIPTOR_TABLE[provider],
-);
+).sort((left, right) => editionRank(left.id) - editionRank(right.id));
 
 export function agentProviderDescriptor(provider: AgentProviderId): AgentProviderDescriptor {
   return AGENT_PROVIDER_DESCRIPTOR_TABLE[provider];
@@ -551,7 +559,7 @@ export function agentProviderCliName(provider: AgentProviderId): string {
 export const PICKER_PROVIDERS: readonly AgentProviderId[] = AGENT_PROVIDER_DESCRIPTORS.filter(
   (descriptor) => descriptor.id !== "acp",
 )
-  .sort((left, right) => left.pickerOrder - right.pickerOrder)
+  .sort((left, right) => editionRank(left.id) - editionRank(right.id) || left.pickerOrder - right.pickerOrder)
   .map((descriptor) => descriptor.id);
 
 export const MANAGED_RUNTIME_PROVIDERS = [

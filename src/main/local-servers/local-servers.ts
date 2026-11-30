@@ -247,7 +247,7 @@ export interface LocalServersOptions {
     "setThisComputerServers" | "setRegisteredThisComputerServers" | "attachLocalServer" | "detachLocalServer"
   >;
   account: LocalServerAccount;
-  command: { executable: string; args: readonly string[] };
+  command: { executable: string; args: readonly string[]; env?: Readonly<Record<string, string>> };
   trash: (path: string) => Promise<void>;
   log: { info: (message: string) => void; warn: (message: string, detail?: unknown) => void };
   platform: NodeJS.Platform;
@@ -652,7 +652,10 @@ export class LocalServers {
         this.#options.command.executable,
         [...this.#options.command.args, `--user-data-dir=${paths.userData}`],
         {
-          env: childEnvironment(entry, paths.agentRoot, this.#options.runtimeRoot, secret, providerHomes),
+          env: {
+            ...childEnvironment(entry, paths.agentRoot, this.#options.runtimeRoot, secret, providerHomes),
+            ...this.#options.command.env,
+          },
           stdio: this.#options.platform === "win32" ? ["ignore", "pipe", "pipe", "pipe"] : ["pipe", "pipe", "pipe"],
           windowsHide: true,
         },

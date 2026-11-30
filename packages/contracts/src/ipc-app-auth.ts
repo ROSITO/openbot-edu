@@ -21,6 +21,8 @@ export interface AppInfo {
   hourCycle?: HourCycle;
   aboveAppsSupport?: AboveAppsSupport;
   dynamicIslandUnavailable?: boolean;
+  /** Édition locale : les serveurs de cet ordinateur tournent dans une VM. */
+  localVm?: boolean;
 }
 
 export const UPDATE_PHASES = [

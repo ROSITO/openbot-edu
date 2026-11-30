@@ -7,6 +7,7 @@ import {
 import { sourceText } from "@openbot/i18n/source";
 import { Effect, Result, Schema, Semaphore } from "effect";
 import { isMissingFileError } from "../backend/file-errors";
+import { LOCAL_DEFAULT_OFF, LOCAL_EDITION } from "./local-edition";
 import { PreferenceFileFailure, readPreferenceFile, writePreferenceFile } from "./preference-file";
 
 const ProviderUseFile = Schema.Struct({
@@ -44,7 +45,10 @@ export class ProviderUseSettingsStore {
       }),
     );
     if (Result.isFailure(result)) {
-      if (isMissingFileError(result.failure.cause)) return;
+      if (isMissingFileError(result.failure.cause)) {
+        if (LOCAL_EDITION) this.#off = [...LOCAL_DEFAULT_OFF];
+        return;
+      }
       if (!(result.failure.cause instanceof SyntaxError)) return yield* result.failure;
     } else if (result.success) {
       this.#off = result.success.off;

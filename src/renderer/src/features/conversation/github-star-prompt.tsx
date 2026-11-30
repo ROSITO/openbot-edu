@@ -2,6 +2,7 @@ import { toast } from "@openbot/ui";
 import { GitHubStarToast } from "@openbot/ui/features/github-star/GitHubStarToast";
 import { createSignal } from "solid-js";
 import { appPort } from "../../app-port";
+import { LOCAL_EDITION } from "../../local-edition";
 
 const STORAGE_KEY = "openbot:github-star-prompt";
 const PROMPTED = "shown";
@@ -15,6 +16,7 @@ export function githubStarPromptShownThisSession(): boolean {
 }
 
 export function noteAgentMessageSent(): void {
+  if (LOCAL_EDITION) return;
   let sent: number;
   try {
     const saved = window.localStorage.getItem(STORAGE_KEY);

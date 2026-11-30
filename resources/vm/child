@@ -1,0 +1,33 @@
+#!/bin/bash
+# VM side (/opt/openbot-edu/child): reads NAME=value lines up to an empty line on standard
+# input, then runs the OpenBot child server with a virtual display and an unlocked keyring.
+# The rest of standard input is the control stream of the app on the Mac.
+set -euo pipefail
+if [ "${1:-}" != --in-session ]; then
+  while IFS= read -r line && [ -n "$line" ]; do
+    case ${line%%=*} in
+      OPENBOT_EDU_SERVER_ID | OPENBOT_LOCAL_SERVER_CHILD | OPENBOT_LOCAL_SERVER_ROOT | OPENBOT_LOCAL_SERVER_NAME | OPENBOT_LOCAL_SERVER_SECRET)
+        export "$line" ;;
+    esac
+  done
+  [[ ${OPENBOT_EDU_SERVER_ID:-} =~ ^[A-Za-z0-9_-]+$ ]] || { echo "child: bad server id" >&2; exit 2; }
+  exec dbus-run-session -- "$0" --in-session
+fi
+umask 077
+state=$HOME/.openbot-edu
+data=$state/servers/$OPENBOT_EDU_SERVER_ID
+mkdir -p "$data/provider-homes/claude" "$data/provider-homes/codex" "$data/provider-homes/grok" "$state/runtimes" "$OPENBOT_LOCAL_SERVER_ROOT"
+export CLAUDE_CONFIG_DIR=$data/provider-homes/claude CODEX_HOME=$data/provider-homes/codex GROK_HOME=$data/provider-homes/grok
+export OPENBOT_LOCAL_SERVER_RUNTIMES=$state/runtimes
+if [ ! -s "$state/keyring-password" ]; then head -c 32 /dev/urandom | base64 | tr -d '\n' >"$state/keyring-password"; fi
+export XDG_DATA_HOME=$state/xdg
+mkdir -p "$XDG_DATA_HOME/keyrings"
+printf login >"$XDG_DATA_HOME/keyrings/default"
+eval "$(gnome-keyring-daemon --unlock --components=secrets <"$state/keyring-password")"
+eval "$(gnome-keyring-daemon --start --components=secrets)"
+unset XDG_DATA_HOME
+export GNOME_KEYRING_CONTROL
+cd "$OPENBOT_LOCAL_SERVER_ROOT"
+exec xvfb-run -a -s "-screen 0 1280x800x24 -nolisten tcp" \
+  /opt/openbot-edu/src/node_modules/electron/dist/electron /opt/openbot-edu/src \
+  --no-sandbox --password-store=gnome-libsecret --user-data-dir="$data/user-data"

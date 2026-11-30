@@ -7,6 +7,7 @@ import { Option, Schema } from "effect";
 import { createSignal } from "solid-js";
 import { appPort } from "../../app-port";
 import { writeClipboardText } from "../../clipboard";
+import { LOCAL_EDITION } from "../../local-edition";
 import { githubStarPromptShownThisSession } from "./github-star-prompt";
 
 const STORAGE_KEY = "openbot:social-follow-prompt";
@@ -97,7 +98,7 @@ window.addEventListener("storage", (event) => {
 });
 
 function blocked(): boolean {
-  return githubStarPromptShownThisSession() || dialogOpen();
+  return LOCAL_EDITION || githubStarPromptShownThisSession() || dialogOpen();
 }
 
 export function noteSocialFollowMessageSent(): void {

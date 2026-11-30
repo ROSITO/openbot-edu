@@ -139,7 +139,12 @@ import {
   workflowNoticeEvent,
 } from "../backend/workflows/workflows";
 import { ACCOUNT_ACTIVITY_PATH, HostAccountActivity } from "./account-activity-reporter";
-import { centralAuthApiUrl, createCentralAuthManager, safeStorageCipher } from "./account-service-access";
+import {
+  centralAuthApiUrl,
+  createCentralAuthManager,
+  LOCAL_EDITION,
+  safeStorageCipher,
+} from "./account-service-access";
 import { type AcpRegistry, createAcpRegistry } from "./acp-registry";
 import { AGENT_ACCESS_FILE, AgentAccessStore } from "./agent-access-store";
 import { type AgentAdminSettingsService, createAgentAdminSettings } from "./agent-admin-settings";
@@ -330,6 +335,7 @@ import { LocalSignInWindows } from "./local-sign-in-window";
 import { localSkillLearner } from "./local-skill-learner";
 import { LocalSkillLibrary } from "./local-skill-library";
 import { localSkillTools } from "./local-skill-tools";
+import { LOCAL_VM, localVmLauncher, stopLocalVm } from "./local-vm";
 import { createLoginItem } from "./login-item";
 import { LogoColorService } from "./logo-color-service";
 import type { MacHapticFeedback } from "./mac-haptic-feedback";
@@ -3582,7 +3588,12 @@ export async function createApplicationServices({
     teamWebRtcBridge,
     peerMemberChanged: browserEgress.peerMemberChanged,
     privateNetwork: () => remoteNetworkRoute.get().route === "private",
-    registerRemoteHost: (input) => centralAuth.registerRemoteHost(input).pipe(toRemoteWorkflowError),
+    ...(LOCAL_EDITION
+      ? {}
+      : {
+          registerRemoteHost: (input: Parameters<typeof centralAuth.registerRemoteHost>[0]) =>
+            centralAuth.registerRemoteHost(input).pipe(toRemoteWorkflowError),
+        }),
     handOverRemoteHostKey: (hostId, handover) =>
       centralAuth.handOverRemoteHostKey(hostId, handover).pipe(toRemoteWorkflowError),
     onKeyRotated: () => remoteServers.requestDirectoryRefresh(),
@@ -3726,7 +3737,8 @@ export async function createApplicationServices({
     throw new Error(`Unsupported analytics platform: ${analyticsPlatform}`);
   }
   performance.mark("openbot:services.remote-desktop");
-  const analyticsEnabled = (app.isPackaged && appVariant === "production") || analyticsCaptureUrl !== null;
+  // Édition Éducation : aucune télémétrie vers analytics.openbot.run ; seule une capture locale de dev reste possible.
+  const analyticsEnabled = analyticsCaptureUrl !== null;
   const analyticsInstallId = analyticsEnabled
     ? await Effect.runPromise(
         readAnalyticsInstallId(join(app.getPath("userData"), ANALYTICS_INSTALL_ID_FILE), Date.now()),
@@ -3963,18 +3975,22 @@ export async function createApplicationServices({
       : new LocalServers({
           registryPath: join(app.getPath("userData"), LOCAL_SERVERS_FILE),
           userDataRoot: join(app.getPath("userData"), "local-servers"),
-          agentRoot: join(homedir(), "OpenBot", "Servers"),
+          // Édition locale : avec OPENBOT_EDU_VM, ces serveurs tournent dans la VM Lima de ce nom,
+          // et leurs agents travaillent dans ~/OpenBot-Partage, le seul dossier que la VM partage.
+          agentRoot: LOCAL_VM ? join(homedir(), "OpenBot-Partage") : join(homedir(), "OpenBot", "Servers"),
           runtimeRoot: providerRuntimesRoot,
           cipher: safeStorageCipher("error.app.macSecureStorageUnavailable"),
           remoteServers,
-          command: {
-            executable: process.execPath,
-            args: [
-              ...(app.isPackaged ? [] : [app.getAppPath()]),
-              ...ozonePlatformArguments(),
-              ...sandboxArguments(process.argv.slice(1)),
-            ],
-          },
+          command: LOCAL_VM
+            ? localVmLauncher(LOCAL_VM, app.isPackaged ? process.resourcesPath : resolve(__dirname, "../../resources"))
+            : {
+                executable: process.execPath,
+                args: [
+                  ...(app.isPackaged ? [] : [app.getAppPath()]),
+                  ...ozonePlatformArguments(),
+                  ...sandboxArguments(process.argv.slice(1)),
+                ],
+              },
           trash: (path) => shell.trashItem(path),
           account: {
             accountId: () => {
@@ -4003,7 +4019,9 @@ export async function createApplicationServices({
   if (localServers) {
     localServersForTeam = localServers;
     teardown.push(TEARDOWN_ORDER.localServers, "the servers on this computer", () =>
-      Effect.runPromise(localServers.stop()),
+      Effect.runPromise(localServers.stop()).then(() => {
+        if (LOCAL_VM) stopLocalVm(LOCAL_VM);
+      }),
     );
     centralAuth.on("changed", () => {
       Effect.runFork(localServers.accountChanged());
