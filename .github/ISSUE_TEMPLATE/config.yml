@@ -1,8 +1,11 @@
 blank_issues_enabled: false
 contact_links:
-  - name: Security vulnerability
-    url: https://github.com/nightly-labs/openbot/security/advisories/new
-    about: Report vulnerabilities privately. Do not open a public issue.
-  - name: Questions and ideas
-    url: https://github.com/nightly-labs/openbot/discussions
-    about: Ask setup questions and discuss broader ideas with the community.
+  - name: Faille de sécurité
+    url: https://github.com/ROSITO/openbot-edu/security/advisories/new
+    about: Signalez-la en privé. N'ouvrez pas d'issue publique.
+  - name: Questions et aide
+    url: https://github.com/ROSITO/openbot-edu/discussions
+    about: Installation, usage, retours d'expérience.
+  - name: Problème d'OpenBot lui-même
+    url: https://github.com/nightly-labs/openbot/issues
+    about: Un bug présent aussi dans OpenBot se signale à son éditeur.

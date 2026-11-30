@@ -152,6 +152,7 @@ nsis:
   allowToChangeInstallationDirectory: true
 linux:
   category: Development
+  maintainer: ROSITO <4262835+ROSITO@users.noreply.github.com>
   icon: build/icon-production.png
   synopsis: A local-first multi-agent desktop workspace.
   extraResources:
@@ -191,3 +192,15 @@ dmg:
       y: 220
       type: link
       path: /Applications
+# Arch Linux : la liste par défaut d'electron-builder demande http-parser, retiré des dépôts Arch.
+pacman:
+  depends:
+    - gtk3
+    - nss
+    - libxss
+    - libxtst
+    - alsa-lib
+    - at-spi2-core
+    - libnotify
+    - libsecret
+    - xdg-utils

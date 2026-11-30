@@ -1,46 +1,28 @@
-# Security Policy
+# Sécurité
 
-## Supported versions
+## Versions suivies
 
-OpenBot ships a new release almost every day. Security fixes are made on `main` and included in the
-next release. No older release line is guaranteed to receive backports.
+Seule la dernière version publiée d'OpenBot Éducation reçoit les correctifs de sécurité.
 
-| Version | Supported |
-| --- | --- |
-| `main` / latest release | Yes |
-| Older releases | No guaranteed backports |
+## Signaler une faille
 
-## Reporting a vulnerability
+Ne l'indiquez pas dans une issue publique. Signalez-la en privé par un
+[avis de sécurité](https://github.com/ROSITO/openbot-edu/security/advisories/new) de ce dépôt.
 
-Do not open a public issue. Use GitHub's **Security → Report a vulnerability** flow to submit a private
-security advisory. If private vulnerability reporting is unavailable, contact the maintainer through
-[their GitHub profile](https://github.com/NorbertBodziony) without publishing technical details.
+Indiquez, si possible :
+- la version et le système ;
+- ce qui est en jeu (fuite d'une clé, sortie de la VM, contournement du pare-feu, etc.) ;
+- les étapes pour reproduire, sans clé d'API réelle.
 
-Include:
+Vous recevrez une réponse dans les 7 jours. Une faille qui vient d'OpenBot lui-même, et non de cette
+édition, est transmise à son éditeur selon [sa politique](https://github.com/nightly-labs/openbot/blob/main/SECURITY.md).
 
-- the affected version or commit;
-- impact and realistic attack scenario;
-- minimal reproduction steps or a proof of concept;
-- whether sensitive data may already have been exposed;
-- suggested remediation, if known.
+## Ce que l'édition protège
 
-Remove unrelated credentials, tokens, personal data, conversations, and private files. You should
-receive an acknowledgement within seven days. Please allow a reasonable remediation window before
-public disclosure.
+- **Les agents tournent dans une VM** qui ne voit qu'un dossier de l'ordinateur, `OpenBot-Partage`, et dont
+  le pare-feu ne laisse sortir que les services d'IA autorisés (`resources/vm/openbot-egress`).
+- **La clé Albert et les autres clés** sont chiffrées dans la VM, par un trousseau Linux.
+- **Le mot de passe d'un serveur de la VM** passe sur l'entrée standard, jamais sur une ligne de commande.
 
-## Current security model
-
-OpenBot is local-first but not sandboxed from the host on behalf of the user. Agents currently run with
-`danger-full-access` and `approvalPolicy: never`; they may access local files, execute commands, use
-the network, and control the embedded browser. This documented behavior alone is not a vulnerability.
-
-Security boundaries that should hold include:
-
-- remote pages cannot access Node.js, the preload bridge, managed attachments, or privileged IPC;
-- IPC calls are accepted only from the trusted application renderer;
-- managed attachment IDs cannot escape their canonical storage roots;
-- Codex and Claude credentials remain owned by their CLIs and are not copied into OpenBot storage;
-- diagnostics do not expose tokens or raw sensitive stderr;
-- a browser tab is scoped to its owning agent/thread in the application UI.
-
-Reports showing a bypass of those boundaries are welcome.
+Les agents peuvent lire et modifier les fichiers de `OpenBot-Partage`, lancer des commandes dans la VM
+et joindre les services autorisés : n'y mettez que ce qu'ils doivent voir.

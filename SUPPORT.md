@@ -1,23 +1,9 @@
-# Support
+# Aide
 
-OpenBot is an early source-available project maintained on a best-effort basis.
+- **Installation et usage** : lisez le [README](README.md), puis posez votre question dans les
+  [discussions](https://github.com/ROSITO/openbot-edu/discussions).
+- **Bug ou idée** : ouvrez une [issue](https://github.com/ROSITO/openbot-edu/issues/new/choose).
+- **Faille de sécurité** : voir [SECURITY.md](SECURITY.md), jamais dans une issue publique.
+- **Albert** (clé d'API, quotas) : voir la [documentation d'Albert](https://albert.api.etalab.gouv.fr).
 
-- Use the GitHub issue forms for reproducible bugs and focused feature requests. We close issues
-  that do not come from a form or that do not answer the required fields. See
-  [Report a problem](docs/TROUBLESHOOTING.md#report-a-problem) for the data that a bug report needs.
-- Use GitHub Discussions for setup questions, ideas, and general help.
-- Use the private process in `SECURITY.md` for vulnerabilities.
-
-If you installed a release, first confirm that `codex --version` or `claude --version` works in
-Terminal. Run `codex login` or `claude auth login`. Restart OpenBot after signing in. See
-[Troubleshooting](docs/TROUBLESHOOTING.md) for safe reset and uninstall steps.
-
-If you are developing from source, run:
-
-```bash
-bun run codex:doctor
-bun run check
-```
-
-Share only the relevant, redacted output. Never post credentials, private files, conversation
-contents, `~/.codex`, `~/.claude`, Electron `userData`, or full unreviewed stderr in public.
+L'aide est assurée bénévolement, sans garantie de délai.

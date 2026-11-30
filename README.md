@@ -44,7 +44,19 @@ Pour la VM des agents (Lima, QEMU et KVM requis), extrayez le script et lancez-l
 ./squashfs-root/resources/vm/setup-vm.sh
 ```
 
+**Arch Linux (x86_64)** : `OpenBot-Education-…-x64.pacman`, un paquet pacman natif.
+
+```sh
+sudo pacman -U OpenBot-Education-*-x64.pacman
+"/opt/OpenBot Education/resources/vm/setup-vm.sh"   # VM des agents : sudo pacman -S lima qemu-full
+```
+
 Le script télécharge les sources de la même version et les installe dans la VM.
+
+## Contribuer
+
+Voir [CONTRIBUTING.md](CONTRIBUTING.md) et le [code de conduite](CODE_OF_CONDUCT.md). Questions :
+[discussions](https://github.com/ROSITO/openbot-edu/discussions). Faille de sécurité : [SECURITY.md](SECURITY.md).
 
 ## Installer depuis les sources
 
