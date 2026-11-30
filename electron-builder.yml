@@ -1,12 +1,12 @@
-appId: app.openbot.desktop
-productName: OpenBot
+appId: io.github.rosito.openbot-edu
+productName: OpenBot Education
 copyright: Copyright © 2026 Synthetify Labs spółka z ograniczoną odpowiedzialnością
 protocols:
   - name: OpenBot invitations
     schemes:
       - openbot
 asar: true
-artifactName: ${productName}-${version}-${arch}.${ext}
+artifactName: OpenBot-Education-${version}-${arch}.${ext}
 electronUpdaterCompatibility: ">=2.16"
 electronFuses:
   resetAdHocDarwinSignature: true
@@ -20,8 +20,8 @@ electronFuses:
   grantFileProtocolExtraPrivileges: false
 publish:
   provider: github
-  owner: nightly-labs
-  repo: openbot
+  owner: ROSITO
+  repo: openbot-edu
 files:
   - out/**/*
   - package.json
@@ -43,6 +43,8 @@ extraResources:
   - from: resources/managed-skills
     to: managed-skills
   - from: resources/vm
+    to: vm
+  - from: scripts/vm
     to: vm
   - from: resources/plugin-catalog
     to: plugin-catalog

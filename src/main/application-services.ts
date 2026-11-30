@@ -335,7 +335,7 @@ import { LocalSignInWindows } from "./local-sign-in-window";
 import { localSkillLearner } from "./local-skill-learner";
 import { LocalSkillLibrary } from "./local-skill-library";
 import { localSkillTools } from "./local-skill-tools";
-import { LOCAL_VM, localVmLauncher, stopLocalVm } from "./local-vm";
+import { LOCAL_VM, localVmSpawn, stopLocalVm, waitForLocalApi } from "./local-vm";
 import { createLoginItem } from "./login-item";
 import { LogoColorService } from "./logo-color-service";
 import type { MacHapticFeedback } from "./mac-haptic-feedback";
@@ -3975,14 +3975,14 @@ export async function createApplicationServices({
       : new LocalServers({
           registryPath: join(app.getPath("userData"), LOCAL_SERVERS_FILE),
           userDataRoot: join(app.getPath("userData"), "local-servers"),
-          // Édition locale : avec OPENBOT_EDU_VM, ces serveurs tournent dans la VM Lima de ce nom,
+          // Édition locale : si la VM openbot-edu existe, ces serveurs tournent dedans,
           // et leurs agents travaillent dans ~/OpenBot-Partage, le seul dossier que la VM partage.
           agentRoot: LOCAL_VM ? join(homedir(), "OpenBot-Partage") : join(homedir(), "OpenBot", "Servers"),
           runtimeRoot: providerRuntimesRoot,
           cipher: safeStorageCipher("error.app.macSecureStorageUnavailable"),
           remoteServers,
           command: LOCAL_VM
-            ? localVmLauncher(LOCAL_VM, app.isPackaged ? process.resourcesPath : resolve(__dirname, "../../resources"))
+            ? { executable: LOCAL_VM.tool, args: [] }
             : {
                 executable: process.execPath,
                 args: [
@@ -3991,6 +3991,7 @@ export async function createApplicationServices({
                   ...sandboxArguments(process.argv.slice(1)),
                 ],
               },
+          ...(LOCAL_VM ? { spawn: localVmSpawn(LOCAL_VM), beforeAttach: waitForLocalApi } : {}),
           trash: (path) => shell.trashItem(path),
           account: {
             accountId: () => {
@@ -4014,7 +4015,8 @@ export async function createApplicationServices({
             info: (message) => logger.info(message),
             warn: (message, detail) => logger.warn(message, detail === undefined ? "" : toLogValue(detail)),
           },
-          platform: process.platform,
+          // The server in the VM is a Linux process: its control stream is its standard input, even on Windows.
+          platform: LOCAL_VM ? "linux" : process.platform,
         });
   if (localServers) {
     localServersForTeam = localServers;
@@ -4236,7 +4238,8 @@ export async function createApplicationServices({
     logger.warn(`OpenBot updates are disabled because the application version is not valid SemVer: ${currentVersion}`);
   }
   let updateAdapter: UpdateAdapter = createDisabledUpdateAdapter();
-  let updaterEnabled = updatesEnabled;
+  // Édition locale : pas de mise à jour automatique (paquets non signés, publiés sur ROSITO/openbot-edu).
+  let updaterEnabled = updatesEnabled && !LOCAL_EDITION;
   let updaterCacheDirectory: string | undefined;
   let appImagePath: string | undefined;
   if (updatesEnabled && hostedInstaller) {

@@ -15,10 +15,38 @@ et l'administration : universités, organismes de recherche (CNRS…), services 
   autorisés (`resources/vm/openbot-egress`). Elle démarre avec l'appli et s'arrête à sa fermeture.
 
 > [!WARNING]
-> Version d'essai, non signée et sans paquet installable : elle se lance depuis les sources. Testée
-> sur macOS (Apple Silicon). Les scripts Linux et Windows sont écrits mais **n'ont pas encore été essayés**.
+> Version d'essai, non signée. Testée sur macOS (Apple Silicon). L'AppImage Linux démarre, mais la VM
+> n'a pas été essayée sous Linux. Le script Windows est écrit mais **n'a pas encore été essayé**.
 
-## Installer
+## Installer le paquet
+
+Téléchargez le paquet de votre système dans les [versions](https://github.com/ROSITO/openbot-edu/releases/latest).
+
+**macOS (Apple Silicon)** : `OpenBot-Education-…-arm64.dmg`. Glissez l'appli dans Applications. Elle n'est pas
+signée par Apple : à la première ouverture, macOS la bloque. Ouvrez Réglages Système, puis Confidentialité et
+sécurité, et choisissez « Ouvrir quand même ». Vous pouvez aussi lancer, dans le Terminal :
+
+```sh
+xattr -dr com.apple.quarantine "/Applications/OpenBot Education.app"
+```
+
+Puis créez la VM des agents ([Lima](https://lima-vm.io) est requis : `brew install lima`) :
+
+```sh
+"/Applications/OpenBot Education.app/Contents/Resources/vm/setup-vm.sh"
+```
+
+**Linux (x86_64)** : `OpenBot-Education-…-x86_64.AppImage`. Rendez-le exécutable (`chmod +x`) et lancez-le.
+Pour la VM des agents (Lima, QEMU et KVM requis), extrayez le script et lancez-le :
+
+```sh
+./OpenBot-Education-*-x86_64.AppImage --appimage-extract 'resources/vm/*'
+./squashfs-root/resources/vm/setup-vm.sh
+```
+
+Le script télécharge les sources de la même version et les installe dans la VM.
+
+## Installer depuis les sources
 
 Il faut [Git](https://git-scm.com) et [Bun](https://bun.sh) 1.4.2.
 

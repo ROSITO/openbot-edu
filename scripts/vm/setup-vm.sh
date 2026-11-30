@@ -1,13 +1,15 @@
 #!/bin/bash
-# OpenBot Éducation, macOS and Linux: creates the Lima VM where the agents run, then installs this
-# OpenBot source in it. Run it again after a `git pull` to update OpenBot in the VM.
+# OpenBot Éducation, macOS and Linux: creates the Lima VM where the agents run, then installs OpenBot in it.
+# - From a Git checkout (scripts/vm/setup-vm.sh): installs this source. Rerun it after a `git pull`.
+# - From the installed app (…/Resources/vm/setup-vm.sh): downloads the source of the app version from GitHub.
 #
 # The VM shares only ~/OpenBot-Partage with this computer, and its firewall lets out only the allowed
 # AI services (see resources/vm/openbot-egress). The app finds the VM by its name (openbot-edu) at start.
 set -euo pipefail
 VM=${OPENBOT_EDU_VM:-openbot-edu}
 SHARE=$HOME/OpenBot-Partage
-root=$(cd "$(dirname "$0")/../.." && pwd)
+here=$(cd "$(dirname "$0")" && pwd)
+REPO=https://github.com/ROSITO/openbot-edu
 
 if ! command -v limactl >/dev/null; then
   echo "Lima is missing. macOS: brew install lima. Linux: https://lima-vm.io/docs/installation/ (with QEMU and KVM)." >&2
@@ -27,9 +29,19 @@ limactl start --tty=false "$VM"
 
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
-git -C "$root" ls-files --cached --others --exclude-standard >"$work/files"
-tar -czf "$work/openbot-src.tar.gz" -C "$root" -T "$work/files"
-limactl copy "$work/openbot-src.tar.gz" "$root/resources/vm/provision.sh" "$VM:/tmp/"
-limactl shell --tty=false --workdir / "$VM" -- bash /tmp/provision.sh /tmp/openbot-src.tar.gz
+if root=$(git -C "$here/../.." rev-parse --show-toplevel 2>/dev/null) && [ -f "$root/resources/vm/provision.sh" ]; then
+  git -C "$root" ls-files --cached --others --exclude-standard >"$work/files"
+  tar -czf "$work/openbot-src.tar.gz" -C "$root" -T "$work/files"
+  cp "$root/resources/vm/provision.sh" "$work/"
+  strip=0
+else
+  version=$(cat "$here/VERSION")
+  echo "Downloading OpenBot Éducation $version..."
+  curl -fsSL "$REPO/archive/refs/tags/v$version.tar.gz" -o "$work/openbot-src.tar.gz"
+  cp "$here/provision.sh" "$work/"
+  strip=1
+fi
+limactl copy "$work/openbot-src.tar.gz" "$work/provision.sh" "$VM:/tmp/"
+limactl shell --tty=false --workdir / "$VM" -- bash /tmp/provision.sh /tmp/openbot-src.tar.gz "$strip"
 limactl shell --tty=false --workdir / "$VM" -- rm -f /tmp/provision.sh /tmp/openbot-src.tar.gz
 echo "Done. Start OpenBot: the agents of the server \"Machine virtuelle\" run in the VM \"$VM\"."

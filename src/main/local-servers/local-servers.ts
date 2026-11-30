@@ -247,7 +247,9 @@ export interface LocalServersOptions {
     "setThisComputerServers" | "setRegisteredThisComputerServers" | "attachLocalServer" | "detachLocalServer"
   >;
   account: LocalServerAccount;
-  command: { executable: string; args: readonly string[]; env?: Readonly<Record<string, string>> };
+  command: { executable: string; args: readonly string[] };
+  /** Waits until the app can reach the API of a server that reported ready (a VM forwards it a moment later). */
+  beforeAttach?: (apiUrl: string) => Promise<void>;
   trash: (path: string) => Promise<void>;
   log: { info: (message: string) => void; warn: (message: string, detail?: unknown) => void };
   platform: NodeJS.Platform;
@@ -652,10 +654,7 @@ export class LocalServers {
         this.#options.command.executable,
         [...this.#options.command.args, `--user-data-dir=${paths.userData}`],
         {
-          env: {
-            ...childEnvironment(entry, paths.agentRoot, this.#options.runtimeRoot, secret, providerHomes),
-            ...this.#options.command.env,
-          },
+          env: childEnvironment(entry, paths.agentRoot, this.#options.runtimeRoot, secret, providerHomes),
           stdio: this.#options.platform === "win32" ? ["ignore", "pipe", "pipe", "pipe"] : ["pipe", "pipe", "pipe"],
           windowsHide: true,
         },
@@ -700,6 +699,8 @@ export class LocalServers {
       const value = yield* Deferred.await(ready).pipe(
         Effect.timeoutOrElse({ duration: READY_TIMEOUT, orElse: () => Effect.fail(startFailure()) }),
       );
+      const beforeAttach = this.#options.beforeAttach;
+      if (beforeAttach) yield* Effect.promise(() => beforeAttach(value.apiUrl));
       const pinned = yield* this.#pin(entry, value);
       this.#announce();
       const attach: LocalServerAttachInput = {

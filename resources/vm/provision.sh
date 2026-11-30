@@ -2,14 +2,14 @@
 # Guest side (Ubuntu 24.04 in Lima or WSL2), run by scripts/vm/setup-vm.sh or setup-vm.ps1 as the VM user
 # with sudo. Installs the OpenBot packages, Bun and this OpenBot source, builds it, then installs the server
 # entry (/opt/openbot-edu/child) and the outbound firewall (openbot-egress, every 10 minutes).
-# Usage: provision.sh <source.tar.gz>
+# Usage: provision.sh <source.tar.gz> [path components to strip: 1 for a GitHub archive]
 set -euo pipefail
 source_archive=${1:?usage: provision.sh <source.tar.gz>}
 BUN_VERSION=1.4.2
 app=/opt/openbot-edu
 
 sudo install -d -o "$(id -u)" -g "$(id -g)" "$app" "$app/src"
-tar -xzf "$source_archive" -C "$app/src"
+tar -xzf "$source_archive" -C "$app/src" --strip-components="${2:-0}"
 sudo DEBIAN_FRONTEND=noninteractive apt-get update -qq
 sed -e '/^#/d' -e '/^$/d' -e '/^apparmor$/d' "$app/src/scripts/hosting/packages.txt" |
   xargs sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \

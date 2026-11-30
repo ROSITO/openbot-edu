@@ -1,7 +1,11 @@
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
-import { join } from "node:path";
+import { connect } from "node:net";
+import { basename, win32 } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import { LOCAL_EDITION } from "../backend/local-edition";
+import { LOCAL_SERVER_ENVIRONMENT } from "./local-server-child";
+import type { SpawnChild } from "./local-servers/local-servers";
 
 /**
  * Édition locale : la VM où tournent les « serveurs de cet ordinateur ».
@@ -47,13 +51,64 @@ function detectLocalVm(): LocalVm | null {
 
 export const LOCAL_VM: LocalVm | null = detectLocalVm();
 
-/** La commande qui lance un serveur de cet ordinateur dans la VM : Electron en mode Node, avec le lanceur. */
-export function localVmLauncher(vm: LocalVm, resourcesRoot: string) {
-  return {
-    executable: process.execPath,
-    args: [join(resourcesRoot, "vm", "vm-child.cjs")],
-    env: { ELECTRON_RUN_AS_NODE: "1", OPENBOT_EDU_VM: vm.name, OPENBOT_EDU_VM_TOOL: vm.tool },
+const GUEST_ENTRY = "/opt/openbot-edu/child";
+/** Windows : setup-vm.ps1 monte le dossier partagé ici. Lima le monte à son chemin sur l'hôte. */
+const WSL_SHARE = "/mnt/openbot-partage";
+
+/**
+ * Lance un « serveur de cet ordinateur » dans la VM, à la place du processus OpenBot local.
+ * Les valeurs OPENBOT_LOCAL_SERVER_* passent sur l'entrée standard avant le flux de contrôle,
+ * jamais en argument : le mot de passe du serveur n'apparaît dans aucune ligne de commande.
+ */
+export function localVmSpawn(vm: LocalVm): SpawnChild {
+  return (_command, args, options) => {
+    const userData = args.find((argument) => argument.startsWith("--user-data-dir="))?.slice(16) ?? "";
+    const env = { ...options.env };
+    const agentRoot = env[LOCAL_SERVER_ENVIRONMENT.agentRoot] ?? "";
+    const values: Record<string, string> = {
+      OPENBOT_EDU_SERVER_ID: basename(userData),
+      [LOCAL_SERVER_ENVIRONMENT.child]: env[LOCAL_SERVER_ENVIRONMENT.child] ?? "1",
+      [LOCAL_SERVER_ENVIRONMENT.agentRoot]:
+        process.platform === "win32" ? `${WSL_SHARE}/${win32.basename(agentRoot)}` : agentRoot,
+      [LOCAL_SERVER_ENVIRONMENT.name]: env[LOCAL_SERVER_ENVIRONMENT.name] ?? "",
+      [LOCAL_SERVER_ENVIRONMENT.secret]: env[LOCAL_SERVER_ENVIRONMENT.secret] ?? "",
+    };
+    for (const name of Object.values(LOCAL_SERVER_ENVIRONMENT)) delete env[name];
+    if (Object.values(values).some((value) => /[\r\n]/.test(value)))
+      throw new Error("A server value has a line break.");
+    const guest =
+      process.platform === "win32"
+        ? ["--distribution", vm.name, "--cd", "/", "--exec", GUEST_ENTRY]
+        : ["shell", "--start", "--tty=false", "--workdir", "/", vm.name, "--", GUEST_ENTRY];
+    const child = spawn(vm.tool, guest, { stdio: ["pipe", "pipe", "pipe"], env, windowsHide: true });
+    child.stdin?.on("error", () => undefined);
+    child.stdin?.write(
+      `${Object.entries(values)
+        .map(([name, value]) => `${name}=${value}`)
+        .join("\n")}\n\n`,
+    );
+    return child;
   };
+}
+
+function portAnswers(port: number): Promise<boolean> {
+  return new Promise((resolve) => {
+    const socket = connect({ host: "127.0.0.1", port });
+    const done = (answered: boolean) => {
+      socket.destroy();
+      resolve(answered);
+    };
+    socket.setTimeout(1000, () => done(false));
+    socket.once("connect", () => done(true));
+    socket.once("error", () => done(false));
+  });
+}
+
+/** Le serveur de la VM se dit prêt un peu avant que Lima ou WSL transmette son port : on attend qu'il réponde. */
+export async function waitForLocalApi(apiUrl: string): Promise<void> {
+  const port = Number(URL.parse(apiUrl)?.port);
+  if (!port) return;
+  for (let attempt = 0; attempt < 300 && !(await portAnswers(port)); attempt++) await sleep(100);
 }
 
 /** Arrête la VM à la fermeture de l'appli. */

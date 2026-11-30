@@ -6,6 +6,22 @@ All notable changes to OpenBot will be documented here. The project follows
 
 ## [Unreleased]
 
+## [0.80.0-edu.1] - 2026-11-30
+
+OpenBot Éducation, première version installable, fondée sur OpenBot 0.80.0.
+
+### Added
+
+- Paquets installables : macOS (Apple Silicon, DMG et zip) et Linux (AppImage x86_64), non signés.
+- Sans compte OpenBot : premier lancement sur la clé d'API Albert, puis la création d'agent.
+- Fournisseurs dans l'ordre Mistral, Albert, Claude, ChatGPT ; les autres sont éteints par défaut.
+- Agents dans une VM (Lima sur macOS et Linux, WSL2 sur Windows), avec un seul dossier partagé
+  (`OpenBot-Partage`) et un pare-feu de sortie ; la VM s'arrête à la fermeture de l'appli.
+
+### Changed
+
+- L'appli s'appelle « OpenBot Education », avec ses propres données, et ne se met pas à jour seule.
+
 ## [0.80.0] - 2026-11-26
 
 ### Added

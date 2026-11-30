@@ -144,6 +144,7 @@ import {
   setAboveAppsXWayland,
   takeXWaylandRestartMarker,
 } from "./linux-wayland-output";
+import { LOCAL_EDITION, LOCAL_EDITION_NAME } from "./local-edition";
 import { openLocalServerControl, takeLocalServerChildEnvironment } from "./local-server-child";
 import { MacHapticFeedback } from "./mac-haptic-feedback";
 import {
@@ -311,6 +312,9 @@ if (configureLinuxPasswordStore())
   logger.info(`No Chromium keyring for "${process.env.XDG_CURRENT_DESKTOP ?? ""}"; using gnome-libsecret.`);
 if (commandLineUserDataDirectory) {
   app.setPath("userData", resolve(commandLineUserDataDirectory));
+} else if (app.isPackaged && LOCAL_EDITION) {
+  // Édition locale : ses propres données, jamais celles d'un OpenBot officiel installé sur le même ordinateur.
+  app.setPath("userData", join(app.getPath("appData"), LOCAL_EDITION_NAME));
 } else if (!app.isPackaged) {
   app.setPath(
     "userData",
@@ -323,7 +327,7 @@ if (commandLineUserDataDirectory) {
     ),
   );
 }
-app.setName("OpenBot");
+app.setName(LOCAL_EDITION ? LOCAL_EDITION_NAME : "OpenBot");
 const systemTimezone =
   serverMode || hostedServer || localServerChild
     ? applyServerTimezone(join(app.getPath("userData"), SERVER_TIMEZONE_PREFERENCE_FILE), process.env)
