@@ -6,6 +6,22 @@ All notable changes to OpenBot will be documented here. The project follows
 
 ## [Unreleased]
 
+## [0.80.0-edu.2] - 2026-12-01
+
+### Changed
+
+- La VM a accès à Internet. Son pare-feu ferme désormais le réseau local et l'ordinateur qui la fait
+  tourner (plages privées, lien local, CGNAT, ULA IPv6) : seul le DNS du résolveur de la VM passe.
+  Relancez `setup-vm` pour mettre la VM à jour.
+- L'écran du fournisseur suit l'ordre de l'édition (Mistral, Albert, Claude, ChatGPT), sans
+  « Essayez gratuitement » ni « Absent de la liste » ; Albert est décrit comme l'IA de l'État.
+
+### Fixed
+
+- Sur une connexion lente, la création du serveur de la VM échouait (« fetch failed ») : l'appli
+  attend maintenant une vraie réponse du serveur, 60 s au plus, et plus seulement l'ouverture du port.
+- L'installation de la VM relance le pare-feu à chaque mise à jour.
+
 ## [0.80.0-edu.1] - 2026-11-30
 
 OpenBot Éducation, première version installable, fondée sur OpenBot 0.80.0.
