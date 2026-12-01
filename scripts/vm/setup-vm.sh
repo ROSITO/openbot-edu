@@ -3,8 +3,8 @@
 # - From a Git checkout (scripts/vm/setup-vm.sh): installs this source. Rerun it after a `git pull`.
 # - From the installed app (…/Resources/vm/setup-vm.sh): downloads the source of the app version from GitHub.
 #
-# The VM shares only ~/OpenBot-Partage with this computer, and its firewall lets out only the allowed
-# AI services (see resources/vm/openbot-egress). The app finds the VM by its name (openbot-edu) at start.
+# The VM shares only ~/OpenBot-Partage with this computer. Its firewall lets agents reach the Internet
+# but not the local network nor this computer (see resources/vm/openbot-egress). The app finds the VM by its name (openbot-edu) at start.
 set -euo pipefail
 VM=${OPENBOT_EDU_VM:-openbot-edu}
 SHARE=$HOME/OpenBot-Partage

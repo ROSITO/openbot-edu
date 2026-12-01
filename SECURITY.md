@@ -20,7 +20,7 @@ Vous recevrez une réponse dans les 7 jours. Une faille qui vient d'OpenBot lui-
 ## Ce que l'édition protège
 
 - **Les agents tournent dans une VM** qui ne voit qu'un dossier de l'ordinateur, `OpenBot-Partage`, et dont
-  le pare-feu ne laisse sortir que les services d'IA autorisés (`resources/vm/openbot-egress`).
+  le pare-feu ouvre Internet mais ferme le réseau local et l'ordinateur lui-même (`resources/vm/openbot-egress`).
 - **La clé Albert et les autres clés** sont chiffrées dans la VM, par un trousseau Linux.
 - **Le mot de passe d'un serveur de la VM** passe sur l'entrée standard, jamais sur une ligne de commande.
 

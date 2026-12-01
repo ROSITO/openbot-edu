@@ -1,9 +1,14 @@
-import type { AgentProviderId } from "@openbot/contracts/ipc";
+import { type AgentProviderId, PICKER_PROVIDERS } from "@openbot/contracts/ipc";
 import type { ProviderPickerOption } from "@openbot/ui/components/ProviderPicker";
 
-const POPULAR_PROVIDERS: readonly AgentProviderId[] = ["codex", "claude", "antigravity"];
 export const FREE_PROVIDER: AgentProviderId = "opencode";
 const PLAN_ROWS = 3;
+// Édition Éducation : PICKER_PROVIDERS commence par Mistral, Albert (OpenCode), Claude, ChatGPT.
+const POPULAR_PROVIDERS: readonly AgentProviderId[] = PICKER_PROVIDERS.filter((id) => id !== FREE_PROVIDER).slice(
+  0,
+  PLAN_ROWS,
+);
+const pickerRank = (option: ProviderPickerOption) => PICKER_PROVIDERS.indexOf(option.id);
 
 export interface OnboardingProviderRows {
   listed: ProviderPickerOption[];
@@ -45,7 +50,7 @@ export function onboardingProviderRows(
   const hidden = plans.filter((option) => !listedIds.has(option.id));
   const free = options.filter((option) => option.id === FREE_PROVIDER);
   return {
-    listed: includeFree ? [...listedPlans, ...free] : listedPlans,
+    listed: (includeFree ? [...listedPlans, ...free] : listedPlans).sort((a, b) => pickerRank(a) - pickerRank(b)),
     hidden: [
       ...owned.filter((option) => !listedIds.has(option.id)),
       ...hidden.filter((option) => !has(option) && !option.freeModels),

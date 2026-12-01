@@ -6,7 +6,8 @@
 #
 # The distribution sees only %USERPROFILE%\OpenBot-Partage (mounted at /mnt/openbot-partage): automatic
 # drive mounts and Windows interop are off, so an agent can neither read C:\ nor start a Windows program.
-# Its firewall lets out only the allowed AI services (see resources/vm/openbot-egress).
+# Its firewall lets agents reach the Internet but not the local network nor this computer
+# (see resources/vm/openbot-egress).
 param([string]$Name = "openbot-edu")
 $ErrorActionPreference = "Stop"
 $repo = "https://github.com/ROSITO/openbot-edu"
