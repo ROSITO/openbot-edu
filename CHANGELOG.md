@@ -22,6 +22,8 @@ All notable changes to OpenBot will be documented here. The project follows
   Le tableau marche aussi avec un serveur distant, dont la « Machine virtuelle » où tournent les
   agents Albert (capacité `subagent-runs-v1`, protocole 10). Tests : `bun scripts/agent-subagent-tool-e2e.ts`
   et `bun run test:team-api-routes`.
+- Les messages d'un sous-agent terminé gardent son nom dans le fil de l'agent qui l'a lancé, au lieu
+  de « Agent indisponible » (nom repris du tableau des sous-agents).
 
 ## [0.80.0-edu.2] - 2026-12-01
 

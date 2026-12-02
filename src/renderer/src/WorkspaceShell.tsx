@@ -40,6 +40,7 @@ import { serversPort } from "./features/servers/servers-port";
 import { WorkspaceServerRail } from "./features/servers/WorkspaceServerRail";
 import { useSettings } from "./features/settings/settings-context";
 import { WorkspaceSidebar } from "./features/sidebar/WorkspaceSidebar";
+import { FormerAgentNamesProvider } from "./features/tasks/FormerAgentNamesProvider";
 import { TasksPanel } from "./features/tasks/TasksPanel";
 import { createHostRestartToasts, type HostRestartView, noteServerAgents } from "./features/updates/host-restart-toast";
 import { useUsage } from "./features/usage/usage-context";
@@ -352,91 +353,93 @@ export function WorkspaceShell(props: {
 
   return (
     <ConnectorsProvider>
-      <WindowBackdrop />
-      <div class="app-window">
-        <WorkspacePageRail hidden={chatWindow || remoteDesktopWorkspaceVisible()} />
-        <WorkspaceFrame
-          class={chatWindow ? "app-frame-chat-window" : windowAgentDock() ? "app-frame-agent-dock" : undefined}
-          compact={layout.leftPanelCompact()}
-          initialLoading={!serversLoaded() || !scope.connection.synced}
-          connection={
-            <>
-              <Show when={connectionShown() && !fullWindowLoading()}>{connectionNotice()}</Show>
-              <Show when={scope.loaded() && agentChatOpen() && !serverOnboardingOpen()}>
-                <ConversationLoadNotice
-                  name={activeAgent()?.name ?? ""}
-                  loading={!activeConversation()?.loaded && activeConversation()?.loading === true}
-                  error={activeConversation()?.loadError ?? null}
-                  onRetry={retryConversationLoad}
-                />
-              </Show>
-              <Show when={scope.loaded() && scope.connection.panelsFailed}>
-                <ServerPanelLoadNotice
-                  busy={scope.connection.panelsLoading}
-                  onRetry={() => {
-                    checkRemoteConnection();
-                    void scope.retryPanels();
-                  }}
-                />
-              </Show>
-            </>
-          }
-          hidden={remoteDesktopWorkspaceVisible()}
-          blockedServer={blockedRemoteServer()}
-          paywall={paywall}
-          onRetryServer={retryBlockedServer}
-          planDeletesAt={planDeletesAt}
-          onRenewPlan={renewServerPlan}
-          windowPage={windowPage.page()}
-          left={
-            <Show when={!chatWindow}>
-              <WorkspaceServerRail />
-              <Show when={!fullScreenServer()}>
-                <WorkspaceSidebar peopleEnabled={activePeopleEnabled()} />
-              </Show>
-            </Show>
-          }
-          page={<WindowPageView />}
-          after={
-            <>
-              <WorkspaceOverlays account={props.account} />
+      <FormerAgentNamesProvider serverId={activeServer()?.id ?? null}>
+        <WindowBackdrop />
+        <div class="app-window">
+          <WorkspacePageRail hidden={chatWindow || remoteDesktopWorkspaceVisible()} />
+          <WorkspaceFrame
+            class={chatWindow ? "app-frame-chat-window" : windowAgentDock() ? "app-frame-agent-dock" : undefined}
+            compact={layout.leftPanelCompact()}
+            initialLoading={!serversLoaded() || !scope.connection.synced}
+            connection={
+              <>
+                <Show when={connectionShown() && !fullWindowLoading()}>{connectionNotice()}</Show>
+                <Show when={scope.loaded() && agentChatOpen() && !serverOnboardingOpen()}>
+                  <ConversationLoadNotice
+                    name={activeAgent()?.name ?? ""}
+                    loading={!activeConversation()?.loaded && activeConversation()?.loading === true}
+                    error={activeConversation()?.loadError ?? null}
+                    onRetry={retryConversationLoad}
+                  />
+                </Show>
+                <Show when={scope.loaded() && scope.connection.panelsFailed}>
+                  <ServerPanelLoadNotice
+                    busy={scope.connection.panelsLoading}
+                    onRetry={() => {
+                      checkRemoteConnection();
+                      void scope.retryPanels();
+                    }}
+                  />
+                </Show>
+              </>
+            }
+            hidden={remoteDesktopWorkspaceVisible()}
+            blockedServer={blockedRemoteServer()}
+            paywall={paywall}
+            onRetryServer={retryBlockedServer}
+            planDeletesAt={planDeletesAt}
+            onRenewPlan={renewServerPlan}
+            windowPage={windowPage.page()}
+            left={
               <Show when={!chatWindow}>
-                <ServerUpdateDialogHost hosts={remoteHosts()} />
-                <AgentDockHost />
+                <WorkspaceServerRail />
+                <Show when={!fullScreenServer()}>
+                  <WorkspaceSidebar peopleEnabled={activePeopleEnabled()} />
+                </Show>
               </Show>
-            </>
-          }
-        >
-          <Show when={middlePane() === "tasks" && tasksSupported() ? usage.state.serverId : null}>
-            {(serverId) => (
-              <TasksPanel
-                serverId={serverId()}
-                hostName={servers().find((server) => server.id === serverId())?.name ?? t("app.page.serverFallback")}
-                onBack={usage.closeUsage}
-              />
-            )}
+            }
+            page={<WindowPageView />}
+            after={
+              <>
+                <WorkspaceOverlays account={props.account} />
+                <Show when={!chatWindow}>
+                  <ServerUpdateDialogHost hosts={remoteHosts()} />
+                  <AgentDockHost />
+                </Show>
+              </>
+            }
+          >
+            <Show when={middlePane() === "tasks" && tasksSupported() ? usage.state.serverId : null}>
+              {(serverId) => (
+                <TasksPanel
+                  serverId={serverId()}
+                  hostName={servers().find((server) => server.id === serverId())?.name ?? t("app.page.serverFallback")}
+                  onBack={usage.closeUsage}
+                />
+              )}
+            </Show>
+            <Show when={serverOnboardingOpen() && middlePane() !== "tasks"}>
+              <WorkspaceServerOnboarding />
+            </Show>
+            <Show when={middlePane() === "agent-setup" && !serverOnboardingOpen()}>
+              <WorkspaceAgentSetup />
+            </Show>
+            <Show when={activePeopleEnabled() && middlePane() === "direct" && activeDirectMember()?.id} keyed>
+              <Show when={activeDirectMember()}>{(member) => <WorkspaceDirectConversation member={member()} />}</Show>
+            </Show>
+            <Show when={agentChatOpen() && !chatHeld()}>
+              <WorkspaceConversation account={props.account} />
+            </Show>
+            <Show when={middlePane() === "channel"}>
+              <WorkspaceChannelConversation account={props.account} />
+            </Show>
+          </WorkspaceFrame>
+          <Show when={loadingCover()}>{connectionNotice(true)}</Show>
+          <Show when={fullWindowLoading() && !loadingCover() && props.behindSplash?.()}>
+            {connectionNotice(true, false)}
           </Show>
-          <Show when={serverOnboardingOpen() && middlePane() !== "tasks"}>
-            <WorkspaceServerOnboarding />
-          </Show>
-          <Show when={middlePane() === "agent-setup" && !serverOnboardingOpen()}>
-            <WorkspaceAgentSetup />
-          </Show>
-          <Show when={activePeopleEnabled() && middlePane() === "direct" && activeDirectMember()?.id} keyed>
-            <Show when={activeDirectMember()}>{(member) => <WorkspaceDirectConversation member={member()} />}</Show>
-          </Show>
-          <Show when={agentChatOpen() && !chatHeld()}>
-            <WorkspaceConversation account={props.account} />
-          </Show>
-          <Show when={middlePane() === "channel"}>
-            <WorkspaceChannelConversation account={props.account} />
-          </Show>
-        </WorkspaceFrame>
-        <Show when={loadingCover()}>{connectionNotice(true)}</Show>
-        <Show when={fullWindowLoading() && !loadingCover() && props.behindSplash?.()}>
-          {connectionNotice(true, false)}
-        </Show>
-      </div>
+        </div>
+      </FormerAgentNamesProvider>
     </ConnectorsProvider>
   );
 }
