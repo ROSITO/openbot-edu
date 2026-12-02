@@ -1,7 +1,9 @@
-import { type AgentApproval, LOCAL_SERVER_ID } from "@openbot/contracts/ipc";
-import { currentText } from "@openbot/ui/text";
+import { type AgentApproval, LOCAL_SERVER_ID, type SubagentRun } from "@openbot/contracts/ipc";
+import { Button } from "@openbot/ui";
+import { SubagentBoard } from "@openbot/ui/features/tasks/SubagentBoard";
+import { currentText, useText } from "@openbot/ui/text";
 import { appendVoiceTranscript } from "@openbot/ui/voice-recording";
-import { createEffect, createSignal, onCleanup } from "solid-js";
+import { createEffect, createSignal, onCleanup, Show } from "solid-js";
 import { actionToast } from "../../action-toast";
 import { appPort } from "../../app-port";
 import { useNavigation } from "../../navigation";
@@ -26,6 +28,7 @@ import { TasksView, type TasksVoiceAdapter, type TasksVoiceControls } from "./Ta
 import { desktopTasksSource } from "./tasks-port";
 
 const VOICE_TARGET_AGENT_ID = "tasks";
+const SUBAGENT_REFRESH_MS = 2000;
 
 interface TasksPanelProps {
   serverId: string;
@@ -70,40 +73,88 @@ export function TasksPanel(props: TasksPanelProps) {
       },
     });
 
+  const { t } = useText();
+  const [board, setBoard] = createSignal(false);
+  const [runs, setRuns] = createSignal<SubagentRun[] | null>(null);
+  const [callerId, setCallerId] = createSignal<string | null>(null);
+  const [now, setNow] = createSignal(Date.now());
+  // ponytail: polls every 2 s while the page is open; push an agent event if boards get busy.
+  const refresh = () =>
+    window.openbot.agent.listSubagentRuns(props.serverId).then(
+      (list) => {
+        setRuns(list);
+        setNow(Date.now());
+      },
+      () => setRuns([]),
+    );
+  void refresh();
+  const timer = setInterval(() => void refresh(), SUBAGENT_REFRESH_MS);
+  onCleanup(() => clearInterval(timer));
+  const working = () => runs()?.filter((run) => run.state === "todo" || run.state === "running").length ?? 0;
+  const stop = (runId: string) =>
+    window.openbot.agent.stopSubagentRun(runId, props.serverId).then(refresh, (error) => {
+      const text = currentText();
+      actionToast.error(text.errorMessage(error, text.t("conversation.subagents.stopError")));
+    });
+
   return (
-    <TasksView
-      {...props}
-      source={desktopTasksSource()}
-      failureText={props.serverId === LOCAL_SERVER_ID ? undefined : remoteAgentError}
-      agents={agentList()}
-      mediaApproval={mediaApproval}
-      voice={createTasksVoice}
-      onOpenLink={(url) => void appPort().openUrl(url)}
-      onAttachmentAction={attachmentFiles.open}
-      downloads={attachmentFiles.downloads}
-      files={{
-        accepted: threads.filesAccepted,
-        import: (data, serverId) => window.openbot.agent.importAttachmentData(data, serverId),
-        discard: (id, serverId) => window.openbot.agent.discardDraftAttachment(id, serverId),
-      }}
-      approvals={approvals()}
-      waitsForAnswer={(task) => pendingPrompts()[attentionKey(task.agentId, task.threadId)] !== undefined}
-      onOpenInChat={(task) => {
-        tabs.open(task.agentId, task.id);
-        selectAgent(task.agentId);
-      }}
-      sendShortcut={deviceSendShortcut(platform.appInfo()?.platform)}
-      responseStyle={responseStyle()}
-      onRead={(input, messageId) => threads.markTaskRead(input.agentId, input.taskId, messageId)}
-      onRespondApproval={respondApproval}
-      approvalCard={(approval) =>
-        nearPaymentCard(
-          approval,
-          () => respondApproval(approval, "accept"),
-          () => respondApproval(approval, "decline"),
-        )
+    <Show
+      when={!board()}
+      fallback={
+        <SubagentBoard
+          hostName={props.hostName}
+          onBack={props.onBack}
+          agents={agentList()}
+          runs={runs()}
+          callerId={callerId()}
+          onCallerChange={setCallerId}
+          onStop={(runId) => void stop(runId)}
+          onShowTasks={() => setBoard(false)}
+          now={now()}
+        />
       }
-    />
+    >
+      <TasksView
+        {...props}
+        headerAction={
+          <Button type="button" variant="outline" size="xs" onClick={() => setBoard(true)}>
+            {working() > 0
+              ? t("conversation.subagents.openActive", { count: working() })
+              : t("conversation.subagents.open")}
+          </Button>
+        }
+        source={desktopTasksSource()}
+        failureText={props.serverId === LOCAL_SERVER_ID ? undefined : remoteAgentError}
+        agents={agentList()}
+        mediaApproval={mediaApproval}
+        voice={createTasksVoice}
+        onOpenLink={(url) => void appPort().openUrl(url)}
+        onAttachmentAction={attachmentFiles.open}
+        downloads={attachmentFiles.downloads}
+        files={{
+          accepted: threads.filesAccepted,
+          import: (data, serverId) => window.openbot.agent.importAttachmentData(data, serverId),
+          discard: (id, serverId) => window.openbot.agent.discardDraftAttachment(id, serverId),
+        }}
+        approvals={approvals()}
+        waitsForAnswer={(task) => pendingPrompts()[attentionKey(task.agentId, task.threadId)] !== undefined}
+        onOpenInChat={(task) => {
+          tabs.open(task.agentId, task.id);
+          selectAgent(task.agentId);
+        }}
+        sendShortcut={deviceSendShortcut(platform.appInfo()?.platform)}
+        responseStyle={responseStyle()}
+        onRead={(input, messageId) => threads.markTaskRead(input.agentId, input.taskId, messageId)}
+        onRespondApproval={respondApproval}
+        approvalCard={(approval) =>
+          nearPaymentCard(
+            approval,
+            () => respondApproval(approval, "accept"),
+            () => respondApproval(approval, "decline"),
+          )
+        }
+      />
+    </Show>
   );
 }
 

@@ -518,6 +518,7 @@ import {
   STORAGE_USER_FILES_ROUTES,
 } from "@openbot/contracts/team-protocol/storage-user-files-v1";
 import { STORAGE_ROUTES } from "@openbot/contracts/team-protocol/storage-v1";
+import { SUBAGENT_RUNS_CAPABILITY, SUBAGENT_RUNS_ROUTES } from "@openbot/contracts/team-protocol/subagent-runs-v1";
 import {
   THREAD_MESSAGE_SEARCH_CAPABILITY,
   THREAD_MESSAGE_SEARCH_ROUTES,
@@ -1480,6 +1481,24 @@ const fakeAgents: TeamApiAgents = {
         },
       ],
     };
+  },
+  listSubagentRuns: () =>
+    ["agent-ada", "agent-gone"].map((callerAgentId) => ({
+      id: `run-${callerAgentId}`,
+      callerAgentId,
+      subagentId: `sub-${callerAgentId}`,
+      name: "Helper",
+      task: "Sum two numbers.",
+      state: "running" as const,
+      result: null,
+      error: null,
+      createdAt: "2026-12-02T07:00:00.000Z",
+      startedAt: "2026-12-02T07:00:01.000Z",
+      finishedAt: null,
+      deadlineAt: "2026-12-02T07:30:00.000Z",
+    })),
+  stopSubagentRun: async (runId) => {
+    record("stopSubagentRun", runId);
   },
   cancelWait: (agentId, waitId) => {
     record("cancelWait", agentId, waitId);
@@ -14983,6 +15002,55 @@ try {
           ["agent-ada", "wait-closed"],
         ]),
       [summary(cancelled), summary(closed)],
+    );
+  }
+
+  {
+    const capabilities = [SUBAGENT_RUNS_CAPABILITY];
+    const v10 = { capabilities, protocol: TEAM_PROTOCOL_V10 };
+    const compatibility = await call("GET", TEAM_API_ROUTES.compatibility, { protocol: TEAM_PROTOCOL_V10 });
+    const older = await call("GET", TEAM_API_ROUTES.compatibility, { protocol: TEAM_PROTOCOL_V9 });
+    check(
+      "the host advertises subagent-runs-v1 to a protocol 10 peer only",
+      list(field(compatibility.body, "capabilities")).includes(SUBAGENT_RUNS_CAPABILITY) &&
+        !list(field(older.body, "capabilities")).includes(SUBAGENT_RUNS_CAPABILITY),
+      [summary(compatibility), summary(older)],
+    );
+    const unsupported = await call("POST", SUBAGENT_RUNS_ROUTES.list, { token: bobToken, json: {} });
+    const listed = await call("POST", SUBAGENT_RUNS_ROUTES.list, { token: bobToken, ...v10, json: {} });
+    const runs = list(field(listed.body, "runs"));
+    check(
+      "the sub-agents board lists the runs of existing callers only, and needs the capability",
+      errorIs(unsupported, 400, "This client does not support the sub-agents board.") &&
+        listed.status === 200 &&
+        runs.length === 1 &&
+        field(runs[0], "callerAgentId") === "agent-ada",
+      [summary(unsupported), summary(listed)],
+    );
+    const missing = await call("POST", SUBAGENT_RUNS_ROUTES.stop, {
+      token: bobToken,
+      ...v10,
+      json: { runId: "run-agent-gone" },
+    });
+    accessLevels = { revision: 30, everyone: { "agent-ada": "view" }, roles: [] };
+    const viewer = await call("POST", SUBAGENT_RUNS_ROUTES.stop, {
+      token: bobToken,
+      ...v10,
+      json: { runId: "run-agent-ada" },
+    });
+    accessLevels = { revision: 31, everyone: {}, roles: [] };
+    const stopped = await call("POST", SUBAGENT_RUNS_ROUTES.stop, {
+      token: bobToken,
+      ...v10,
+      json: { runId: "run-agent-ada" },
+    });
+    check(
+      "a member stops a sub-agent of an agent they can chat with, and not one of a missing agent or a view-only one",
+      errorIs(missing, 404, "No sub-agent run has this id.") &&
+        errorIs(viewer, 404, "No sub-agent run has this id.") &&
+        stopped.status === 200 &&
+        isDeepStrictEqual(callsOf("stopSubagentRun"), [["run-agent-ada"]]),
+      [summary(missing), summary(viewer), summary(stopped)],
     );
   }
 

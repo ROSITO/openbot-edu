@@ -3313,6 +3313,8 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
       }),
       listWaits: async (agentId) => ({ agentId, waits: [] }),
       cancelWait: async () => undefined,
+      listSubagentRuns: async () => [],
+      stopSubagentRun: async () => undefined,
       listTasks: async (agentId) => taskList(agentId),
       listArchivedTasks: async (input) => archivedTaskPage(input),
       readTask: async (input) => {

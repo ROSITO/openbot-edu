@@ -92,6 +92,7 @@ interface TasksViewProps {
   hostName: string;
   failureText?: ((error: string) => string) | undefined;
   onBack?: (() => void) | undefined;
+  headerAction?: JSX.Element;
   source: TasksSource;
   agents: AgentProfile[];
   voice?: ((controls: TasksVoiceControls) => TasksVoiceAdapter) | undefined;
@@ -862,6 +863,7 @@ export function TasksView(props: TasksViewProps) {
     <TasksPage
       hostName={props.hostName}
       onBack={props.onBack}
+      headerAction={props.headerAction}
       frame={headerFrame()}
       agents={props.agents}
       tasks={tasks()}

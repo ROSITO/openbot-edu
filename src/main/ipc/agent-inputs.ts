@@ -124,6 +124,10 @@ export function parseAgentId(value: unknown): string {
   return requireString(value, "agentId", INPUT_LIMITS.identifier);
 }
 
+export function parseSubagentRunId(value: unknown): string {
+  return requireString(value, "runId", INPUT_LIMITS.identifier);
+}
+
 export function parseAgentIdList(value: unknown): string[] {
   return parseIdentifierList(value, "agent IDs", AGENT_ACTIVE_QUEUES_LIMIT);
 }

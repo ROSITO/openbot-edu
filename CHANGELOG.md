@@ -12,6 +12,18 @@ All notable changes to OpenBot will be documented here. The project follows
   Le sous-agent reprend le fournisseur, le modèle, le compte et les limites d'accès de l'agent qui
   l'appelle ; son résultat revient à cet agent sous forme de message, puis OpenBot le supprime avec
   son espace de travail. Test : `bun scripts/agent-subagent-tool-e2e.ts`.
+- Sous-agents en parallèle et tableau kanban. `start_subagent` prend une liste de 1 à 8 tâches,
+  lancées en même temps, et un délai maximal (30 min par défaut) au-delà duquel OpenBot arrête le
+  sous-agent et marque sa tâche en échec. Nouveaux outils `list_subagents` (état, résultat ou cause
+  d'échec) et `stop_subagent`. La page Fils a un bouton « Sous-agents » qui ouvre le tableau
+  À faire / En cours / Fini / Échec, mis à jour toutes les 2 s, avec filtre par agent, bouton
+  Arrêter et tâche, résultat ou cause d'échec dépliables. Les cartes restent après la suppression
+  des sous-agents et le suivi reprend après un redémarrage (migration 71, table `subagent_runs`).
+  Le tableau marche aussi avec un serveur distant, dont la « Machine virtuelle » où tournent les
+  agents Albert (capacité `subagent-runs-v1`, protocole 10). Tests : `bun scripts/agent-subagent-tool-e2e.ts`
+  et `bun run test:team-api-routes`.
+- Les messages d'un sous-agent terminé gardent son nom dans le fil de l'agent qui l'a lancé, au lieu
+  de « Agent indisponible » (nom repris du tableau des sous-agents).
 
 ## [0.80.0-edu.2] - 2026-12-01
 

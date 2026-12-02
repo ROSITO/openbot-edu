@@ -36,9 +36,11 @@ import {
   isPinnedMessagesSnapshot,
   isQueuedMessageReceipt,
   isQueueSnapshot,
+  isSubagentRuns,
   type PinnedMessagesSnapshot,
   type QueuedMessageReceipt,
   type QueueSnapshot,
+  type SubagentRun,
   WITHDRAW_FEEDBACK_STATUSES,
   type WithdrawFeedbackResult,
 } from "@openbot/contracts/ipc";
@@ -218,6 +220,11 @@ export function decodeWaits(value: unknown): AgentWaitsSnapshot {
   if (!isAgentWaitsSnapshot(value)) {
     throw new Error("Invalid open waits response.");
   }
+  return value;
+}
+
+export function decodeSubagentRuns(value: unknown): SubagentRun[] {
+  if (!isSubagentRuns(value)) throw new Error("Invalid sub-agents response.");
   return value;
 }
 

@@ -385,6 +385,8 @@ const fakeAgents: TeamApiAgents = {
   cancelQueuedMessage: unused("cancelQueuedMessage"),
   listWaits: unused("listWaits"),
   cancelWait: unused("cancelWait"),
+  listSubagentRuns: unused("listSubagentRuns"),
+  stopSubagentRun: unused("stopSubagentRun"),
   steerQueuedMessage: unused("steerQueuedMessage"),
   updateQueuedMessage: unused("updateQueuedMessage"),
   editQueuedMessage: unused("editQueuedMessage"),

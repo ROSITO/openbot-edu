@@ -28,7 +28,8 @@ const { SidebarLayoutStore } = await import("../src/backend/sidebar-layout-store
 const { LibraryFoldersStore } = await import("../src/backend/library-folders-store");
 
 const CALL_MARK = "SUBAGENT-CALL";
-const SUBTASK = "SUBTASK-42";
+const SUBTASK = "SUBTASK-";
+const WORK_MS = 5000;
 const inputLog = join(root, "inputs.jsonl");
 const PERSON = { id: "local", name: "Alex" };
 
@@ -44,6 +45,7 @@ let buffer = "";
 let threads = 0;
 let turns = 0;
 const waiting = new Map();
+const subtaskThreads = new Map();
 process.stdout.on("error", (error) => {
   if (error.code === "EPIPE") process.exit(0);
   throw error;
@@ -77,7 +79,15 @@ const answer = (message) => {
       write({ id: message.id, result: { turn: { id: turnId, status: "inProgress", items: [] } } });
       write({ method: "turn/started", params: { threadId: params.threadId, turn: { id: turnId } } });
       appendFileSync(${JSON.stringify(inputLog)}, JSON.stringify({ threadId: params.threadId, text }) + "\\n");
-      if (text.includes(${JSON.stringify(SUBTASK)}) && !text.includes(${JSON.stringify(CALL_MARK)})) return setTimeout(() => finish(params.threadId, turnId, "Result 42"), 20);
+      // A thread whose first turn is "Do SUBTASK-x." belongs to a sub-agent; HANG never finishes.
+      if (!subtaskThreads.has(params.threadId)) {
+        const task = /Do SUBTASK-(\\w+)\\./.exec(text);
+        const plain = !text.includes(${JSON.stringify(CALL_MARK)}) && !text.includes("OpenBot note");
+        subtaskThreads.set(params.threadId, task && plain ? task[1] : null);
+      }
+      const subtask = subtaskThreads.get(params.threadId);
+      if (subtask === "HANG") return;
+      if (subtask) return setTimeout(() => finish(params.threadId, turnId, "Result " + subtask), ${WORK_MS});
       const calls = text.includes(${JSON.stringify(CALL_MARK)}) ? [...text.matchAll(/<<ARGS([\\s\\S]*?)ARGS>>/g)] : [];
       const match = calls.at(-1);
       if (!match) return setTimeout(() => finish(params.threadId, turnId), 20);
@@ -250,38 +260,119 @@ try {
   await runCauseEffect(agents.updateAgent({ agentId: chief.id, access: "workspace", computerUse: false }));
   const before = agents.listAgents().map((agent) => agent.id);
 
-  const call = `${CALL_MARK} <<ARGS${JSON.stringify({ __tool: "start_subagent", name: "Helper", task: `Do ${SUBTASK}.` })}ARGS>>`;
-  await runCauseEffect(agents.sendMessage({ agentId: chief.id, text: call }, PERSON));
-  const entry = await waitFor("the start_subagent result", () => toolLogs()[0]);
-  const text = entry.result?.contentItems.map((item) => item.text).join("\n") ?? JSON.stringify(entry.error);
-  const started = JSON.parse(text);
-  pass("start_subagent starts a sub-agent", entry.result?.success === true && started.status === "started", text);
-  const helper = agents.listAgents().find((agent) => agent.id === started.agentId);
-  pass("The sub-agent is a new agent", !!helper && !before.includes(started.agentId));
-  pass(
-    "The sub-agent has the caller's provider, model, access and Computer Use limits",
-    helper?.provider === chief.provider &&
-      helper?.model === chief.model &&
-      helper?.access === "workspace" &&
-      helper?.computerUse === false,
-    JSON.stringify(helper),
-  );
-  pass("The sub-agent is marked temporary", helper?.title === "Temporary sub-agent", String(helper?.title));
+  const callTool = async (tool: string, args: object) => {
+    const count = toolLogs().length;
+    const call = `${CALL_MARK} <<ARGS${JSON.stringify({ __tool: tool, ...args })}ARGS>>`;
+    await runCauseEffect(agents.sendMessage({ agentId: chief.id, text: call }, PERSON));
+    const entry = await waitFor(`the ${tool} result`, () => toolLogs()[count]);
+    const text = entry.result?.contentItems.map((item) => item.text).join("\n") ?? JSON.stringify(entry.error);
+    return { ok: entry.result?.success === true, text, json: entry.result ? JSON.parse(text) : null };
+  };
+  const runs = () => agents.listSubagentRuns().filter((run) => run.callerAgentId === chief.id);
+  const byName = (name: string) => runs().find((run) => run.name === name);
 
-  await waitFor("the sub-agent's task", () =>
-    inputs().find((input) => input.text.includes(SUBTASK) && !input.text.includes(CALL_MARK)),
+  const started = await callTool("start_subagent", {
+    tasks: [
+      { name: "Alpha", task: `Do ${SUBTASK}A.` },
+      { name: "Beta", task: `Do ${SUBTASK}B.` },
+      { name: "Gamma", task: `Do ${SUBTASK}HANG.` },
+    ],
+    timeoutMinutes: 5,
+  });
+  const subagents: { name: string; status: string; runId: string; agentId: string }[] = started.json?.subagents ?? [];
+  pass(
+    "start_subagent starts the three sub-agents of one call",
+    started.ok && subagents.length === 3 && subagents.every((subagent) => subagent.status === "started"),
+    started.text,
   );
-  const relayed = await waitFor("the result to reach the caller", () =>
-    inputs().find((input) => input.text.includes("Result 42")),
+  const ids = subagents.map((subagent) => subagent.agentId);
+  pass("Each sub-agent is a new agent", new Set(ids).size === 3 && ids.every((id) => !before.includes(id)));
+  const helpers = agents.listAgents().filter((agent) => ids.includes(agent.id));
+  pass(
+    "The sub-agents have the caller's provider, model, access and Computer Use limits",
+    helpers.length === 3 &&
+      helpers.every(
+        (helper) =>
+          helper.provider === chief.provider &&
+          helper.model === chief.model &&
+          helper.access === "workspace" &&
+          helper.computerUse === false &&
+          helper.title === "Temporary sub-agent",
+      ),
+    JSON.stringify(helpers),
   );
-  pass("The caller receives the sub-agent's result", relayed.text.includes("Result 42"));
-  await waitFor("the sub-agent to be deleted", () => !exists(started.agentId), 30_000);
-  pass("OpenBot deletes the sub-agent after its result", !exists(started.agentId));
+  pass(
+    "The board lists the three tasks as soon as they start",
+    runs().length === 3 && runs().every((run) => run.state === "todo" || run.state === "running"),
+    JSON.stringify(runs()),
+  );
+
+  await waitFor(
+    "the three sub-agents to run at the same time",
+    () => runs().filter((run) => run.state === "running").length === 3,
+  );
+  pass("The three sub-agents run in parallel (three cards in Running)", true);
+
+  const listed = await callTool("list_subagents", {});
+  pass(
+    "list_subagents shows the caller's sub-agents and their state",
+    listed.ok &&
+      listed.json.subagents.length === 3 &&
+      listed.json.subagents.every((run: { state: string }) => run.state),
+    listed.text,
+  );
+
+  await waitFor(
+    "Alpha and Beta to finish",
+    () => byName("Alpha")?.state === "done" && byName("Beta")?.state === "done",
+    30_000,
+  );
+  pass(
+    "Finished tasks move to Done with their result",
+    byName("Alpha")?.result === "Result A" && byName("Beta")?.result === "Result B",
+  );
+  pass("A sub-agent still working stays in Running", byName("Gamma")?.state === "running");
+
+  const gamma = byName("Gamma");
+  if (!gamma) throw new Error("Gamma is missing.");
+  await agents.stopSubagentRun(gamma.id);
+  pass(
+    "Stopping a sub-agent moves its task to Failed",
+    byName("Gamma")?.state === "failed" && !!byName("Gamma")?.error,
+  );
+  await waitFor("the caller to hear of the stopped sub-agent", () =>
+    inputs().find((input) => input.text.includes("OpenBot note, not written by this sub-agent")),
+  );
+  pass("The caller is told that the sub-agent was stopped", true);
+  await waitFor(
+    "both results to reach the caller",
+    () =>
+      inputs().some((input) => input.text.includes("Result A")) &&
+      inputs().some((input) => input.text.includes("Result B")),
+  );
+  pass("The caller receives each sub-agent's result", true);
+
+  await waitFor("the sub-agents to be deleted", () => ids.every((id) => !exists(id)), 30_000);
+  pass(
+    "OpenBot deletes every sub-agent once its task is over",
+    ids.every((id) => !exists(id)),
+  );
   pass("The caller stays", exists(chief.id));
+  const columns = Object.fromEntries(
+    ["todo", "running", "done", "failed"].map((state) => [state, runs().filter((run) => run.state === state).length]),
+  );
+  pass(
+    "The board keeps the cards after the sub-agents are gone",
+    columns.todo === 0 && columns.running === 0 && columns.done === 2 && columns.failed === 1,
+    JSON.stringify(columns),
+  );
+  const again = await callTool("stop_subagent", { runId: gamma.id });
+  pass("stop_subagent on a finished task changes nothing", again.ok && again.json.stopped === false, again.text);
 
   report.passed = true;
 } catch (error) {
   report.error = error instanceof Error ? (error.stack ?? error.message) : String(error);
+  report.error += `\nBoard: ${JSON.stringify(agents.listSubagentRuns())}\nQueues: ${JSON.stringify(agents.listSubagentRuns().map((run) => (exists(run.subagentId) ? agents.listQueue(run.subagentId).deliveries.map((d) => [run.name, d.status]) : [run.name, "gone"])))}`;
   process.exitCode = 1;
 } finally {
   await runCauseEffect(agents.stop()).catch(() => {});

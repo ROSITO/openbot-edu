@@ -21,6 +21,7 @@ import {
   TriangleAlert,
   X,
 } from "@openbot/ui";
+import { useFormerAgentName } from "@openbot/ui/features/conversation/former-agent-names";
 import type { JSX } from "@solidjs/web";
 import { Dynamic } from "@solidjs/web";
 import { createSignal, createUniqueId, For, Show, untrack } from "solid-js";
@@ -225,6 +226,7 @@ function MarkerGroup(
   },
 ) {
   const { t, format, sourceText } = useText();
+  const former = useFormerAgentName();
   const [listExpanded, setListExpanded] = createSignal(false);
   const expanded = () => (props.onToggle ? props.expanded === true : listExpanded());
   const [mounted, setMounted] = createSignal(false);
@@ -285,7 +287,9 @@ function MarkerGroup(
       </div>
       <span class="sr-only" role="status" aria-live="polite">
         <For each={joinedEntries()} keyed={(entry) => entry.id}>
-          {(entry) => <span>{markerAccessibleLabel(entry().marker, props.agents, format.list, t, sourceText)}</span>}
+          {(entry) => (
+            <span>{markerAccessibleLabel(entry().marker, props.agents, format.list, t, sourceText, former)}</span>
+          )}
         </For>
       </span>
     </Marker>
@@ -301,6 +305,7 @@ function AgentMessageGroupMarker(
   },
 ) {
   const { t, format } = useText();
+  const former = useFormerAgentName();
   const agentIds = () => [
     ...new Set(
       props.group.messages.flatMap(({ marker }) =>
@@ -315,7 +320,7 @@ function AgentMessageGroupMarker(
   const agentsLabel = () => {
     const ids = agentIds();
     if (ids.length !== 1) return t("chat.marker.agentCount", { count: ids.length });
-    return agents()[0]?.name ?? t("chat.marker.unavailableAgent");
+    return agents()[0]?.name ?? (ids[0] && former(ids[0])) ?? t("chat.marker.unavailableAgent");
   };
   return (
     <MarkerGroup
@@ -449,6 +454,7 @@ function SingleChatActionMarker(
   props: Omit<ChatActionMarkerProps, "marker"> & { marker: SingleChatActionMarkerModel },
 ) {
   const { t, format, sourceText } = useText();
+  const former = useFormerAgentName();
   const label = () => markerLabel(props.marker, t, sourceText);
   const [historyExpanded, setHistoryExpanded] = createSignal(false);
   const [historyMounted, setHistoryMounted] = createSignal(false);
@@ -490,7 +496,7 @@ function SingleChatActionMarker(
       class={`chat-action-marker chat-action-marker-${props.marker.kind}`}
       role={props.announce ? "status" : "group"}
       aria-live={props.announce ? "polite" : "off"}
-      aria-label={markerAccessibleLabel(props.marker, props.agents, format.list, t, sourceText)}
+      aria-label={markerAccessibleLabel(props.marker, props.agents, format.list, t, sourceText, former)}
     >
       <div class="chat-action-marker-summary">
         <MarkerContent class="chat-action-marker-content">
@@ -673,8 +679,9 @@ function AgentMessageTextToggle(props: {
   onToggle: () => void;
 }) {
   const { t } = useText();
+  const former = useFormerAgentName();
   const expanded = () => props.marker.expanded === true;
-  const name = () => counterpartName(props.marker, props.agents, t);
+  const name = () => counterpartName(props.marker, props.agents, t, former);
   const label = () => {
     if (props.marker.direction === "incoming") {
       return t(expanded() ? "chat.marker.hideMessageFrom" : "chat.marker.showMessageFrom", { name: name() });
@@ -699,15 +706,26 @@ function AgentMessageTextToggle(props: {
   );
 }
 
-function agentName(agents: AgentProfile[], agentId: string | undefined, t: AppTranslate): string {
-  return agents.find((agent) => agent.id === agentId)?.name ?? t("chat.marker.unavailableAgent");
+type FormerName = (agentId: string) => string | undefined;
+
+function agentName(agents: AgentProfile[], agentId: string | undefined, t: AppTranslate, former: FormerName): string {
+  return (
+    agents.find((agent) => agent.id === agentId)?.name ??
+    (agentId && former(agentId)) ??
+    t("chat.marker.unavailableAgent")
+  );
 }
 
-function counterpartName(marker: AgentMessageMarkerModel, agents: AgentProfile[], t: AppTranslate): string {
-  if (marker.direction === "incoming") return agentName(agents, marker.sourceAgentId, t);
+function counterpartName(
+  marker: AgentMessageMarkerModel,
+  agents: AgentProfile[],
+  t: AppTranslate,
+  former: FormerName,
+): string {
+  if (marker.direction === "incoming") return agentName(agents, marker.sourceAgentId, t, former);
   const recipients = marker.targetDeliveries;
   if (recipients.length !== 1) return t("chat.marker.agentCount", { count: recipients.length });
-  return agentName(agents, recipients[0]?.agentId, t);
+  return agentName(agents, recipients[0]?.agentId, t, former);
 }
 
 function RoutineRunHistory(props: {
@@ -796,6 +814,7 @@ function AgentTarget(props: {
   onSelectAgent: (agentId: string, tabId?: string) => void;
 }) {
   const { t } = useText();
+  const former = useFormerAgentName();
   const openSource = (agentId: string) => props.onSelectAgent(agentId, props.marker.senderTaskId ?? MAIN_THREAD_ID);
   const openRecipient = (agentId: string) => props.onSelectAgent(agentId, MAIN_THREAD_ID);
   const source = () => props.agents.find((agent) => agent.id === props.marker.sourceAgentId);
@@ -846,7 +865,7 @@ function AgentTarget(props: {
                   >
                     <AgentAvatar agent={agent()} class="chat-action-agent-avatar" />
                     <span class="chat-action-agent-menu-name">
-                      {agent()?.name ?? t("chat.marker.unavailableAgent")}
+                      {agent()?.name ?? former(delivery.agentId) ?? t("chat.marker.unavailableAgent")}
                     </span>
                     <span class="chat-action-agent-menu-status">{deliveryStatusLabel(delivery.status, t)}</span>
                   </DropdownMenu.Item>
@@ -907,6 +926,7 @@ function AgentButton(props: {
   class?: string | undefined;
 }) {
   const { t } = useText();
+  const former = useFormerAgentName();
   return (
     <Show
       when={props.agent}
@@ -916,7 +936,7 @@ function AgentButton(props: {
           title={props.fallbackId}
         >
           <AgentAvatar class="chat-action-agent-avatar" />
-          <span>{t("chat.marker.unavailableAgent")}</span>
+          <span>{(props.fallbackId && former(props.fallbackId)) || t("chat.marker.unavailableAgent")}</span>
         </span>
       }
     >
@@ -1138,6 +1158,7 @@ function markerAccessibleLabel(
   list: AppFormat["list"],
   t: AppTranslate,
   sourceText: (text: string) => string,
+  former: FormerName,
 ): string {
   const label = markerLabel(marker, t, sourceText);
   if (
@@ -1165,11 +1186,13 @@ function markerAccessibleLabel(
   if (marker.kind === "skill-suggestion") return t("chat.marker.accessible.named", { label, name: marker.skillName });
   const unavailable = t("chat.marker.unavailableAgent");
   if (marker.kind === "agent-message") {
-    const agent = counterpartName(marker, agents, t);
+    const agent = counterpartName(marker, agents, t, former);
     return t("chat.marker.accessible.message", { label, agent, status: t(STATUS_LABELS[marker.status]) });
   }
   if (marker.kind === "channel-routing") {
-    const names = marker.agentIds.map((id) => agents.find((candidate) => candidate.id === id)?.name ?? unavailable);
+    const names = marker.agentIds.map(
+      (id) => agents.find((candidate) => candidate.id === id)?.name ?? former(id) ?? unavailable,
+    );
     return t("chat.marker.accessible.routing", { label, agent: list(names) });
   }
   if (marker.kind === "hosted-site")
