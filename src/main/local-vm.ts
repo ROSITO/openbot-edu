@@ -1,6 +1,7 @@
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
-import { connect } from "node:net";
+import { request as httpRequest } from "node:http";
+import { request as httpsRequest } from "node:https";
 import { basename, win32 } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { LOCAL_EDITION } from "../backend/local-edition";
@@ -91,24 +92,31 @@ export function localVmSpawn(vm: LocalVm): SpawnChild {
   };
 }
 
-function portAnswers(port: number): Promise<boolean> {
+/**
+ * Vrai quand le serveur de la VM renvoie une réponse HTTP, quelle qu'elle soit. Une connexion TCP ne suffit pas :
+ * le relais de Lima accepte la connexion côté Mac bien avant que le serveur réponde dans la VM, et le premier
+ * appel de l'appli expirait alors au bout de 10 s. La sonde n'envoie rien et ne lit pas la réponse ; le certificat
+ * est vérifié ensuite par l'épinglage habituel.
+ */
+function apiAnswers(url: URL): Promise<boolean> {
   return new Promise((resolve) => {
-    const socket = connect({ host: "127.0.0.1", port });
-    const done = (answered: boolean) => {
-      socket.destroy();
-      resolve(answered);
-    };
-    socket.setTimeout(1000, () => done(false));
-    socket.once("connect", () => done(true));
-    socket.once("error", () => done(false));
+    const options = { method: "HEAD", timeout: 2000, rejectUnauthorized: false };
+    const request = (url.protocol === "https:" ? httpsRequest : httpRequest)(url, options, (response) => {
+      response.resume();
+      resolve(true);
+    });
+    request.on("timeout", () => request.destroy());
+    request.on("error", () => resolve(false));
+    request.end();
   });
 }
 
-/** Le serveur de la VM se dit prêt un peu avant que Lima ou WSL transmette son port : on attend qu'il réponde. */
+/** Le serveur de la VM se dit prêt avant de répondre à travers Lima ou WSL : on attend sa première réponse (60 s au plus). */
 export async function waitForLocalApi(apiUrl: string): Promise<void> {
-  const port = Number(URL.parse(apiUrl)?.port);
-  if (!port) return;
-  for (let attempt = 0; attempt < 300 && !(await portAnswers(port)); attempt++) await sleep(100);
+  const url = URL.parse(apiUrl);
+  if (!url) return;
+  const deadline = Date.now() + 60_000;
+  while (Date.now() < deadline && !(await apiAnswers(url))) await sleep(250);
 }
 
 /** Arrête la VM à la fermeture de l'appli. */

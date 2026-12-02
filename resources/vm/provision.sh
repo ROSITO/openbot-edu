@@ -40,5 +40,5 @@ WantedBy=timers.target
 UNIT
 sudo systemctl daemon-reload
 sudo systemctl enable --now openbot-egress.timer
-sudo systemctl start openbot-egress.service
+sudo systemctl restart openbot-egress.service
 echo "OpenBot is ready in this VM."

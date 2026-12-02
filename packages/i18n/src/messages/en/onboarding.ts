@@ -36,7 +36,7 @@ export const messages = defineMessages("onboarding", {
   "onboarding.setup.chooseProvider": "Choose a provider",
   "onboarding.setup.providerList": "{providers}, or {last}",
   "onboarding.setup.providerSeparator": ", ",
-  "onboarding.provider.freeModels": "Free models, no account needed",
+  "onboarding.provider.freeModels": "The French State AI, with your API key",
   "onboarding.provider.googlePlan": "Google AI Pro or Ultra plan",
   "onboarding.provider.cursorPlan": "Cursor plan or API key",
   "onboarding.provider.clineAccount": "Free models with a Cline account",

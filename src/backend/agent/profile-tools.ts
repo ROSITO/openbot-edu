@@ -201,10 +201,25 @@ export const readAgentToolSchema = z
   })
   .strict();
 
+export const startSubagentToolSchema = z
+  .object({
+    name: profileFields.name.describe("Short name shown in the sidebar while the sub-agent works."),
+    task: z
+      .string()
+      .trim()
+      .min(1)
+      .max(INPUT_LIMITS.messageText)
+      .describe(
+        "The whole task. The sub-agent does not see your conversation: give it every fact and file path it needs.",
+      ),
+  })
+  .strict();
+
 export const PROFILE_TOOL_NAMES: ReadonlySet<string> = new Set([
   "list_models",
   "read_agent",
   "create_agent",
+  "start_subagent",
   "update_profile",
   "update_agents",
   "set_browser_profile",
@@ -249,6 +264,7 @@ export function profileToolErrorMessage(
 
 const PROFILE_TOOL_FIELDS: ReadonlyMap<string, readonly string[]> = new Map([
   ["create_agent", Object.keys(createAgentToolSchema.shape)],
+  ["start_subagent", Object.keys(startSubagentToolSchema.shape)],
   ["update_profile", Object.keys(updateProfileToolSchema.shape)],
   ["update_agents", Object.keys(updateAgentsToolSchema.shape)],
 ]);

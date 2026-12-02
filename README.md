@@ -11,8 +11,8 @@ et l'administration : universités, organismes de recherche (CNRS…), services 
   réglages.
 - **Premier lancement** : un seul écran, qui demande la clé d'API Albert, puis la création d'un agent.
 - **Agents dans une machine virtuelle** (Lima sur macOS et Linux, WSL2 sur Windows). La VM ne voit qu'un
-  dossier de l'ordinateur, `OpenBot-Partage`. Son pare-feu ne laisse sortir que les services d'IA
-  autorisés (`resources/vm/openbot-egress`). Elle démarre avec l'appli et s'arrête à sa fermeture.
+  dossier de l'ordinateur, `OpenBot-Partage`. Les agents y ont accès à Internet,
+  mais pas au réseau local ni à l'ordinateur lui-même (`resources/vm/openbot-egress`). Elle démarre avec l'appli et s'arrête à sa fermeture.
 
 > [!WARNING]
 > Version d'essai, non signée. Testée sur macOS (Apple Silicon). L'AppImage Linux démarre, mais la VM

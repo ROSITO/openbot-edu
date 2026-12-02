@@ -178,10 +178,8 @@ export function createSetupProviders(
         checkError: status?.checkError,
         availableVersion: props.providerAvailableVersions?.[provider.id] ?? null,
         freeModels: provider.id === "opencode",
-        callout:
-          provider.id === "opencode"
-            ? { title: t("onboarding.provider.tryFree"), detail: t("onboarding.provider.noSignIn") }
-            : null,
+        // Édition Éducation : OpenCode sert Albert, pas des modèles gratuits ; pas d'invitation à « essayer gratuitement ».
+        callout: null,
         runtimeStatus:
           runtime?.phase === "not-downloaded" && (status?.state === "available" || status?.state === "sign-in-required")
             ? { ...runtime, phase: "ready", version: status.version }
@@ -584,7 +582,6 @@ export interface SetupProviderPickerProps {
 }
 
 export function SetupProviderPicker(props: SetupProviderPickerProps) {
-  const { t } = useText();
   const source = () => props.providers.props;
   const lazyProviderMode = () => Boolean(source().providerRuntimeStatuses || source().onDownloadProvider);
   const connection = createMemo((): ProviderConnection | undefined => {
@@ -654,10 +651,6 @@ export function SetupProviderPicker(props: SetupProviderPickerProps) {
         customInMore={props.providers.customInMore()}
         customEngine={props.providers.customEngine()}
         versionInDetail
-        moreCallout={{
-          title: t("onboarding.provider.moreTitle"),
-          detail: t("onboarding.provider.moreDetail"),
-        }}
         onChooseMoreProvider={props.providers.chooseProvider}
         onChooseMoreCustom={props.providers.chooseMoreCustom}
         detected={
