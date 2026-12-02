@@ -232,6 +232,7 @@ import {
   profileToolErrorMessage,
   readAgentToolSchema,
   restrictionInput,
+  startSubagentToolSchema,
   updateProfileToolSchema,
   widensAgentSettings,
 } from "./profile-tools";
@@ -459,6 +460,7 @@ export interface OpenBotToolRouterHooks {
     input: CreateAgentInput,
     configure?: (agent: AgentSummary) => Effect.Effect<AgentSummary, ToolOperationFailed>,
   ): Effect.Effect<AgentSummary, ToolOperationFailed>;
+  createAgentProfile(input: Omit<CreateAgentInput, "initialMessage">): Effect.Effect<AgentSummary, ToolOperationFailed>;
   updateAgent(input: UpdateAgentInput, initiatingAgentId: string): Effect.Effect<AgentSummary, ToolOperationFailed>;
   ensureAgentDeletable(agentId: string): Effect.Effect<void, ToolOperationFailed>;
   deleteAgent(agentId: string): Effect.Effect<void, ToolOperationFailed>;
@@ -2243,6 +2245,8 @@ export class OpenBotToolRouter {
 
     if (params.tool === "create_agent") return yield* this.#createAgent(params, senderAgentId);
 
+    if (params.tool === "start_subagent") return yield* this.#startSubagent(params, senderAgentId);
+
     if (params.tool === "update_profile") return yield* this.#updateProfile(params, senderAgentId);
 
     if (params.tool === "update_agents") return yield* handleUpdateAgentsTool(params, senderAgentId, this.#hooks);
@@ -3518,10 +3522,7 @@ export class OpenBotToolRouter {
       const reasoningEffort = args.reasoningEffort ?? (inherited ? caller.reasoningEffort : undefined);
       const lateEffort = requested === null ? args.reasoningEffort : undefined;
       const sectionId = this.#sidebarLayout?.getSnapshot().agentAssignments[senderAgentId] ?? null;
-      const limits: Pick<UpdateAgentInput, "access" | "computerUse"> = {
-        ...(workspaceAccessEnforced(caller) ? { access: "workspace" } : {}),
-        ...(agentComputerUseEnabled(caller) ? {} : { computerUse: false }),
-      };
+      const limits = creatorLimits(caller);
       const create = (assign?: (agentId: string) => Effect.Effect<SidebarLayoutSnapshot, StoredStateFailure>) =>
         this.#hooks.createAgent(
           {
@@ -3583,6 +3584,80 @@ export class OpenBotToolRouter {
     Effect.catchDefect((cause) => Effect.fail(new ToolOperationFailed({ cause }))),
     Effect.uninterruptible,
   );
+
+  readonly #startSubagent = Effect.fn("OpenBotToolRouter.startSubagent")(
+    function* (
+      this: OpenBotToolRouter,
+      params: DynamicToolCallParams,
+      senderAgentId: string,
+    ): Effect.fn.Return<OpenBotToolResponse, ToolOperationFailed> {
+      const args = startSubagentToolSchema.parse(params.arguments, { reportInput: true });
+      const caller = this.#requireAgent(senderAgentId);
+      if (!this.#hooks.listModels().some((model) => model.provider === caller.provider && model.id === caller.model))
+        throw new AgentSettingsRefused(sourceText("error.agent.creatorModelNotListed", { model: caller.model }));
+      const created = yield* this.#hooks.createAgentProfile({
+        name: args.name,
+        description: `Temporary sub-agent of ${caller.name}. OpenBot deletes it after its result.`,
+        avatarSeed: randomUUID(),
+        avatarHue: caller.avatarHue,
+        provider: caller.provider,
+        model: caller.model,
+        reasoningEffort: caller.reasoningEffort,
+        ...(caller.providerAccountId ? { providerAccountId: caller.providerAccountId } : {}),
+      });
+      const started = yield* Effect.gen({ self: this }, function* () {
+        if (!this.#approvalAutomation.autoApproves(caller.id) && this.#approvalAutomation.autoApproves(created.id))
+          yield* this.#approvalAutomation.set({ agentId: created.id, autoApprove: false }).pipe(toToolOperationFailed);
+        yield* this.#store
+          .updateAgent({ agentId: created.id, title: SUBAGENT_TITLE, ...creatorLimits(caller) })
+          .pipe(toToolOperationFailed);
+        const sent = yield* this.#sendMessage(
+          {
+            ...params,
+            tool: "send_message",
+            arguments: { recipientAgentIds: [created.id], text: args.task, expectsReply: true },
+          },
+          senderAgentId,
+        );
+        const messageId = sent.success ? sentMessageId(sent) : null;
+        if (!messageId) throw new Error("OpenBot could not give the task to the sub-agent.");
+        return messageId;
+      }).pipe(
+        Effect.catchDefect((cause) => Effect.fail(new ToolOperationFailed({ cause }))),
+        Effect.tapError(() => this.#hooks.deleteAgent(created.id).pipe(Effect.ignore)),
+      );
+      Effect.runFork(this.#removeSubagentWhenDone(created.id, started));
+      return {
+        success: true,
+        contentItems: [
+          {
+            type: "inputText",
+            text: JSON.stringify({
+              status: "started",
+              agentId: created.id,
+              name: created.name,
+              messageId: started,
+              note: "OpenBot sends you the sub-agent's result as a message, then deletes the sub-agent. Do not wait for it in this turn.",
+            }),
+          },
+        ],
+      };
+    },
+    Effect.catchDefect((cause) => Effect.fail(new ToolOperationFailed({ cause }))),
+    Effect.uninterruptible,
+  );
+
+  /** Deletes a sub-agent once it has answered its task and its turn has ended. */
+  #removeSubagentWhenDone(agentId: string, taskMessageId: string): Effect.Effect<void> {
+    // ponytail: polls in memory; after a restart the sub-agent stays in the sidebar until someone deletes it.
+    return Effect.gen({ self: this }, function* () {
+      while (this.#hooks.listAgents().some((agent) => agent.id === agentId)) {
+        yield* Effect.sleep(SUBAGENT_CHECK_MS);
+        if (!this.#mailbox.hasReplyFrom(agentId, taskMessageId)) continue;
+        if (Result.isSuccess(yield* Effect.result(this.#hooks.deleteAgent(agentId)))) return;
+      }
+    });
+  }
 
   readonly #updateProfile = Effect.fn("OpenBotToolRouter.updateProfile")(
     function* (
@@ -3931,6 +4006,26 @@ export class OpenBotToolRouter {
     Effect.catchDefect((cause) => Effect.fail(new ToolOperationFailed({ cause }))),
     Effect.uninterruptible,
   );
+}
+
+const SUBAGENT_TITLE = "Temporary sub-agent";
+const SUBAGENT_CHECK_MS = 2000;
+
+function creatorLimits(caller: AgentSummary): Pick<UpdateAgentInput, "access" | "computerUse"> {
+  return {
+    ...(workspaceAccessEnforced(caller) ? { access: "workspace" } : {}),
+    ...(agentComputerUseEnabled(caller) ? {} : { computerUse: false }),
+  };
+}
+
+function sentMessageId(response: OpenBotToolResponse): string | null {
+  const text = response.contentItems?.find((item) => item.type === "inputText")?.text;
+  try {
+    const receipt = text ? JSON.parse(text) : null;
+    return isRecord(receipt) && isString(receipt.messageId) ? receipt.messageId : null;
+  } catch {
+    return null;
+  }
 }
 
 type SentDelivery = QueuedMessageReceipt["deliveries"][number] & {

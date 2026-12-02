@@ -6,6 +6,13 @@ All notable changes to OpenBot will be documented here. The project follows
 
 ## [Unreleased]
 
+### Added
+
+- Outil d'agent `start_subagent` : un agent lance un sous-agent temporaire pour une tâche autonome.
+  Le sous-agent reprend le fournisseur, le modèle, le compte et les limites d'accès de l'agent qui
+  l'appelle ; son résultat revient à cet agent sous forme de message, puis OpenBot le supprime avec
+  son espace de travail. Test : `bun scripts/agent-subagent-tool-e2e.ts`.
+
 ## [0.80.0-edu.2] - 2026-12-01
 
 ### Changed

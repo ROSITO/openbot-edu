@@ -2269,6 +2269,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
             false,
             true,
           ).pipe(toToolOperationFailed),
+        createAgentProfile: (input) => this.createAgentProfile(input).pipe(toToolOperationFailed),
         updateAgent: (input, initiatingAgentId) =>
           this.updateAgent(input, initiatingAgentId).pipe(toToolOperationFailed),
         setAvatar: (agentId, image) => this.setAvatar(agentId, image).pipe(toToolOperationFailed),

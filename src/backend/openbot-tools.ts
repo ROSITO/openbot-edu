@@ -39,6 +39,7 @@ import {
   createAgentToolSchema,
   listModelsToolSchema,
   readAgentToolSchema,
+  startSubagentToolSchema,
   updateAgentsToolSchema,
   updateProfileToolSchema,
 } from "./agent/profile-tools";
@@ -479,6 +480,12 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
     description:
       "Create a persistent local OpenBot agent when the user asks for a new teammate. Choose its profile from the user's request and supply its first task. The new agent gets your provider, model, effort and account. Set provider, model, or reasoningEffort only when the user asks for different ones; call list_models first. Use update_profile for an existing agent. After it exists, add skills with install_local_skill and routines with create_routine as needed. A new agent gets your own access and Computer Use limits.",
     shape: createAgentToolSchema.shape,
+  },
+  {
+    name: "start_subagent",
+    description:
+      "Start a temporary sub-agent for one self-contained task, then continue or end your turn. It is a new OpenBot agent with your provider, model, effort, account, access and Computer Use limits. OpenBot sends you its result as a message, then deletes the sub-agent and its workspace, so ask it to save files you need in the shared folder. Use it to split independent work or run it in parallel; use create_agent for a lasting teammate.",
+    shape: startSubagentToolSchema.shape,
   },
   {
     name: "update_profile",
