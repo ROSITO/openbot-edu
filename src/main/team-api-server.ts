@@ -533,6 +533,7 @@ import { routeSkillLearning } from "./team-api/route-skill-learning";
 import { routeSkillSuggestionSave } from "./team-api/route-skill-suggestion-save";
 import { routeSkillsAdmin } from "./team-api/route-skills-admin";
 import { routeStorage } from "./team-api/route-storage";
+import { routeSubagentRuns } from "./team-api/route-subagent-runs";
 import { routeTeam } from "./team-api/route-team";
 import { routeThreadMessageSearch } from "./team-api/route-thread-message-search";
 import { routeUsageCredits } from "./team-api/route-usage-credits";
@@ -1473,6 +1474,7 @@ export class TeamApiServer {
       if ((await routeContextReset(context, this.#options.agents, hidden)) === "handled") return;
       if ((await routeContextCompact(context, this.#options.agents, hidden)) === "handled") return;
       if ((await routeAgentWaits(context, this.#options.agents, hidden)) === "handled") return;
+      if ((await routeSubagentRuns(context, this.#options.agents, hidden)) === "handled") return;
       if ((await routePendingApproval(context, this.#options.agents, hidden)) === "handled") return;
       if (
         (await routeMediaApprovalChoice(context, this.#options.agents, hidden, this.#options.admin?.creditAsks)) ===

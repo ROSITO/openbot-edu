@@ -127,6 +127,7 @@ import type {
   SignOutMcpServerInput,
   StartAgentTaskInput,
   SteerQueuedMessageInput,
+  SubagentRun,
   TestChannelRoutineInput,
   TestMcpServerInput,
   TestRoutineInput,
@@ -5497,6 +5498,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     yield* lifecycleStep("recover agent state", () => {
       this.#boot.recoverPersistedTurns();
       this.#hostedSites.restore();
+      this.#tools.resumeSubagentRuns();
       const paused = this.#routines.pauseForAgentsHiddenBeforeWork();
       if (paused > 0)
         logger.info("Routines of agents hidden by an earlier version were turned off.", { count: paused });
@@ -6647,6 +6649,14 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
 
   listWaits(agentId: string): AgentWaitsSnapshot {
     return this.#waits.list(agentId);
+  }
+
+  listSubagentRuns(): SubagentRun[] {
+    return this.#tools.listSubagentRuns();
+  }
+
+  async stopSubagentRun(runId: string): Promise<void> {
+    await Effect.runPromise(this.#tools.stopSubagentRun(runId));
   }
 
   cancelWait(agentId: string, waitId: string): void {

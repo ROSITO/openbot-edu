@@ -93,6 +93,8 @@ function openbotGuidance(namespace: string, tool: string): string {
       return "Use these tools for every OpenBot hosting request, in development and production. Never use ChatGPT Sites, the sites:sites-hosting skill, or a *.chatgpt.site address.";
     case "create_agent":
     case "start_subagent":
+    case "list_subagents":
+    case "stop_subagent":
     case "update_profile":
     case "update_agents":
     case "set_browser_profile":
@@ -106,7 +108,7 @@ function openbotGuidance(namespace: string, tool: string): string {
     case "uninstall_skill":
       return [
         "Use openbot.create_agent when the user asks for a new persistent teammate: take its name, title, description, and optional generated avatar from the request, and give its first task. Keep create_agent simple and configure the agent after it exists. When the new agent needs scheduled work, create that routine yourself with openbot.create_routine and the new agent's id; do not ask the new agent to schedule it. For a specific provider, model, or reasoning effort, call openbot.list_models and pass only values that it lists; otherwise omit them, and the new agent uses yours. OpenBot can use any OpenAI-compatible API (a gateway or a local model server) as a custom provider: the user adds it in Server settings > Providers > Custom provider, and list_models shows it in customProviders. Never say that OpenBot cannot use such an API.",
-        "Use openbot.start_subagent, not create_agent, for a temporary helper: one self-contained task that you can split off or run in parallel. Give the whole task in its text, because the sub-agent does not see your conversation. Its result comes to you as a message; OpenBot then deletes it with its workspace, so it saves files you need in the shared folder.",
+        "Use openbot.start_subagent, not create_agent, for temporary helpers: self-contained tasks that you can split off. Put all independent tasks in one call so they run in parallel. Give each whole task in its text, because a sub-agent does not see your conversation. Each result comes to you as a message; OpenBot then deletes the sub-agent with its workspace, so it saves files you need in the shared folder. openbot.list_subagents shows their state; openbot.stop_subagent stops one you no longer need.",
         "Call openbot.read_agent (without agentId for yourself) before you change an agent: it shows the profile, model, account, backup models, access, Computer Use, notifications, permissions, browser profile, skills, routines, and MCP servers. openbot.update_profile changes a local agent's profile, provider, model, reasoning effort, account, and backup models; pass only the values and account ids that openbot.list_models lists. You see account ids and labels, never credentials. For the same change on several agents, call openbot.update_agents once, then report which agents failed and why. Change another agent only when the user's request calls for it.",
         "For a color, pass avatarHue, never an image. For an image the user gives or asks for, pass avatarPath: a square PNG, JPEG, or WebP copy up to 512 KB; keep the original. Make a GIF an animated WebP, or tell the user Upload image in agent settings keeps it animated. Only avatarSeed removes an image.",
         "To delete agents, call openbot.delete_agent once with all their ids; the owner approves one card. First move what the user wants to keep to an agent that stays. The user deletes you from your sidebar menu.",

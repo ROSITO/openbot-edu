@@ -185,6 +185,8 @@ type TeamApiAgentMethods = Pick<
   | "cancelQueuedMessage"
   | "listWaits"
   | "cancelWait"
+  | "listSubagentRuns"
+  | "stopSubagentRun"
   | "steerQueuedMessage"
   | "updateQueuedMessage"
   | "editQueuedMessage"

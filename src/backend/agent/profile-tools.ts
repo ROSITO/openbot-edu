@@ -201,9 +201,11 @@ export const readAgentToolSchema = z
   })
   .strict();
 
-export const startSubagentToolSchema = z
+export const SUBAGENT_BATCH_LIMIT = 8;
+
+const subagentTaskSchema = z
   .object({
-    name: profileFields.name.describe("Short name shown in the sidebar while the sub-agent works."),
+    name: profileFields.name.describe("Short name shown on the sub-agents board while the sub-agent works."),
     task: z
       .string()
       .trim()
@@ -215,11 +217,36 @@ export const startSubagentToolSchema = z
   })
   .strict();
 
+export const startSubagentToolSchema = z
+  .object({
+    tasks: z
+      .array(subagentTaskSchema)
+      .min(1)
+      .max(SUBAGENT_BATCH_LIMIT)
+      .describe("One entry per sub-agent. OpenBot starts them all at once, so they run in parallel."),
+    timeoutMinutes: z
+      .number()
+      .int()
+      .min(1)
+      .max(240)
+      .optional()
+      .describe("Minutes before OpenBot stops an unfinished sub-agent and marks its task failed. Default 30."),
+  })
+  .strict();
+
+export const listSubagentsToolSchema = z.object({}).strict();
+
+export const stopSubagentToolSchema = z
+  .object({ runId: z.string().trim().min(1).describe("The runId that start_subagent or list_subagents gave.") })
+  .strict();
+
 export const PROFILE_TOOL_NAMES: ReadonlySet<string> = new Set([
   "list_models",
   "read_agent",
   "create_agent",
   "start_subagent",
+  "list_subagents",
+  "stop_subagent",
   "update_profile",
   "update_agents",
   "set_browser_profile",
@@ -265,6 +292,7 @@ export function profileToolErrorMessage(
 const PROFILE_TOOL_FIELDS: ReadonlyMap<string, readonly string[]> = new Map([
   ["create_agent", Object.keys(createAgentToolSchema.shape)],
   ["start_subagent", Object.keys(startSubagentToolSchema.shape)],
+  ["stop_subagent", Object.keys(stopSubagentToolSchema.shape)],
   ["update_profile", Object.keys(updateProfileToolSchema.shape)],
   ["update_agents", Object.keys(updateAgentsToolSchema.shape)],
 ]);

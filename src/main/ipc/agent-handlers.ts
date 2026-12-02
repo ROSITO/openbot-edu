@@ -203,6 +203,11 @@ import {
 } from "@openbot/contracts/team-protocol/sidebar-folders-v1";
 import { SIDEBAR_PINS_CAPABILITY, SIDEBAR_PINS_ROUTES } from "@openbot/contracts/team-protocol/sidebar-pins-v1";
 import { SKILL_LEARNING_CAPABILITY, SKILL_LEARNING_ROUTES } from "@openbot/contracts/team-protocol/skill-learning-v1";
+import {
+  decodeSubagentRunsResponse,
+  SUBAGENT_RUNS_CAPABILITY,
+  SUBAGENT_RUNS_ROUTES,
+} from "@openbot/contracts/team-protocol/subagent-runs-v1";
 import { USAGE_CREDITS_CAPABILITY, USAGE_CREDITS_ROUTES } from "@openbot/contracts/team-protocol/usage-credits-v1";
 import { WORKSPACE_ONLY_PROCESS_LIMIT_CAPABILITY } from "@openbot/contracts/team-protocol/workspace-only-process-limit-v1";
 import { sourceText } from "@openbot/i18n/source";
@@ -296,6 +301,7 @@ import {
   parseSidebarFolderAction,
   parseStartAgentTask,
   parseSteerQueuedMessage,
+  parseSubagentRunId,
   parseUpdateAgent,
   parseUpdateQueuedMessage,
   parseWithdrawFeedback,
@@ -1294,6 +1300,31 @@ export function agentIpcHandlers({
                 messageId: input.messageId,
                 pinned: input.pinned,
               },
+            }),
+          );
+        },
+      }),
+      listSubagentRuns: scopedQueryHandler({
+        local: () => service.listSubagentRuns(),
+        remote: (serverId) => {
+          if (!remoteServers.supportsCapability(serverId, SUBAGENT_RUNS_CAPABILITY)) return [];
+          return runCauseEffect(
+            remoteServers.request(serverId, SUBAGENT_RUNS_ROUTES.list, decodeSubagentRunsResponse, {
+              method: "POST",
+              body: {},
+            }),
+          );
+        },
+      }),
+      stopSubagentRun: scopedHandler(parseSubagentRunId, {
+        local: (runId) => service.stopSubagentRun(runId),
+        remote: async (runId, serverId) => {
+          if (!remoteServers.supportsCapability(serverId, SUBAGENT_RUNS_CAPABILITY))
+            throw new Error("This server cannot stop sub-agents. Update OpenBot on it.");
+          await runCauseEffect(
+            remoteServers.request(serverId, SUBAGENT_RUNS_ROUTES.stop, acceptEmpty, {
+              method: "POST",
+              body: { runId },
             }),
           );
         },

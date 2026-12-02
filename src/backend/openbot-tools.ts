@@ -38,8 +38,10 @@ import { MEMORY_RECALL_TOOL_DEFINITIONS } from "./agent/memory-tool-inputs";
 import {
   createAgentToolSchema,
   listModelsToolSchema,
+  listSubagentsToolSchema,
   readAgentToolSchema,
   startSubagentToolSchema,
+  stopSubagentToolSchema,
   updateAgentsToolSchema,
   updateProfileToolSchema,
 } from "./agent/profile-tools";
@@ -484,8 +486,19 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
   {
     name: "start_subagent",
     description:
-      "Start a temporary sub-agent for one self-contained task, then continue or end your turn. It is a new OpenBot agent with your provider, model, effort, account, access and Computer Use limits. OpenBot sends you its result as a message, then deletes the sub-agent and its workspace, so ask it to save files you need in the shared folder. Use it to split independent work or run it in parallel; use create_agent for a lasting teammate.",
+      "Start temporary sub-agents, one per entry of tasks (up to 8), then continue or end your turn. They run in parallel. Each is a new OpenBot agent with your provider, model, effort, account, access and Computer Use limits. Each sends you its result as a message, then OpenBot deletes it and its workspace, so ask it to save files you need in the shared folder. A sub-agent still working after timeoutMinutes (default 30) is stopped and its task marked failed. The user follows them on the Sub-agents board. Use create_agent for a lasting teammate.",
     shape: startSubagentToolSchema.shape,
+  },
+  {
+    name: "list_subagents",
+    description:
+      "List the sub-agents you started, newest last, with their runId, name, state (todo, running, done, failed), result or error, and times.",
+    shape: listSubagentsToolSchema.shape,
+  },
+  {
+    name: "stop_subagent",
+    description: "Stop a sub-agent you started that is still to do or running. Its task is marked failed.",
+    shape: stopSubagentToolSchema.shape,
   },
   {
     name: "update_profile",

@@ -59,6 +59,8 @@ interface TasksPageProps {
   hostName: string;
   onBack?: (() => void) | undefined;
   frame?: PageHeaderFrame | undefined;
+  /** Shown at the end of the page header. */
+  headerAction?: JSX.Element;
   agents: AgentProfile[];
   tasks: readonly AgentTask[];
   loaded?: boolean | undefined;
@@ -523,7 +525,9 @@ export function TasksPage(props: TasksPageProps) {
             headingId={headingId}
             onBack={props.onBack}
             frame={props.frame}
-          />
+          >
+            {props.headerAction}
+          </PageHeader>
           <Show when={empty()}>
             <TasksEmptyPitch />
           </Show>

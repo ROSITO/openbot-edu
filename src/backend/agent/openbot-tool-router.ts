@@ -53,6 +53,7 @@ import type {
   PasswordManagerId,
   QueuedMessageReceipt,
   SidebarLayoutSnapshot,
+  SubagentRun,
   UpdateAgentInput,
   VideoGenerationInfo,
 } from "@openbot/contracts/ipc";
@@ -227,12 +228,14 @@ import {
 import {
   createAgentToolSchema,
   listModelsToolSchema,
+  listSubagentsToolSchema,
   PROFILE_TOOL_NAMES,
   profileAgentToolErrorMessage,
   profileToolErrorMessage,
   readAgentToolSchema,
   restrictionInput,
   startSubagentToolSchema,
+  stopSubagentToolSchema,
   updateProfileToolSchema,
   widensAgentSettings,
 } from "./profile-tools";
@@ -257,6 +260,7 @@ import {
 } from "./setting-links";
 import { type AgentSidebar, handleSidebarTool, SIDEBAR_TOOL_NAMES } from "./sidebar-tools";
 import { LOCAL_SKILL_TOOL_DEFINITIONS, type LocalSkillTools, runLocalSkillTool } from "./skill-tools";
+import { SubagentRunStore } from "./subagent-run-store";
 import { isDynamicToolCall } from "./thread-items";
 import { toolCallIdempotencyKey } from "./tool-call-idempotency";
 import {
@@ -562,6 +566,7 @@ export class OpenBotToolRouter {
   readonly #routines: RoutineScheduler;
   readonly #memories: AgentMemories;
   readonly #waits: AgentWaits;
+  readonly #subagentRuns: SubagentRunStore;
   readonly #tasks: AgentTasks;
   readonly #messagePins: MessagePins;
   readonly #drain: DrainScheduler;
@@ -634,6 +639,7 @@ export class OpenBotToolRouter {
     this.#routines = options.routines;
     this.#memories = options.memories;
     this.#waits = options.waits;
+    this.#subagentRuns = new SubagentRunStore(options.store.database);
     this.#tasks = options.tasks;
     this.#messagePins = options.messagePins;
     this.#drain = options.drain;
@@ -2247,6 +2253,20 @@ export class OpenBotToolRouter {
 
     if (params.tool === "start_subagent") return yield* this.#startSubagent(params, senderAgentId);
 
+    if (params.tool === "list_subagents") {
+      listSubagentsToolSchema.parse(params.arguments ?? {});
+      const runs = this.#subagentRuns.list(senderAgentId).map(({ task: _task, ...run }) => run);
+      return { success: true, contentItems: [{ type: "inputText", text: JSON.stringify({ subagents: runs }) }] };
+    }
+
+    if (params.tool === "stop_subagent") {
+      const { runId } = stopSubagentToolSchema.parse(params.arguments, { reportInput: true });
+      if (this.#subagentRuns.get(runId)?.callerAgentId !== senderAgentId)
+        throw new Error("No sub-agent of yours has this runId. Call list_subagents.");
+      const stopped = yield* this.stopSubagentRun(runId, "The agent that started this sub-agent stopped it.");
+      return openBotToolResult({ stopped, ...(stopped ? {} : { note: "The sub-agent had already finished." }) });
+    }
+
     if (params.tool === "update_profile") return yield* this.#updateProfile(params, senderAgentId);
 
     if (params.tool === "update_agents") return yield* handleUpdateAgentsTool(params, senderAgentId, this.#hooks);
@@ -3595,49 +3615,26 @@ export class OpenBotToolRouter {
       const caller = this.#requireAgent(senderAgentId);
       if (!this.#hooks.listModels().some((model) => model.provider === caller.provider && model.id === caller.model))
         throw new AgentSettingsRefused(sourceText("error.agent.creatorModelNotListed", { model: caller.model }));
-      const created = yield* this.#hooks.createAgentProfile({
-        name: args.name,
-        description: `Temporary sub-agent of ${caller.name}. OpenBot deletes it after its result.`,
-        avatarSeed: randomUUID(),
-        avatarHue: caller.avatarHue,
-        provider: caller.provider,
-        model: caller.model,
-        reasoningEffort: caller.reasoningEffort,
-        ...(caller.providerAccountId ? { providerAccountId: caller.providerAccountId } : {}),
-      });
-      const started = yield* Effect.gen({ self: this }, function* () {
-        if (!this.#approvalAutomation.autoApproves(caller.id) && this.#approvalAutomation.autoApproves(created.id))
-          yield* this.#approvalAutomation.set({ agentId: created.id, autoApprove: false }).pipe(toToolOperationFailed);
-        yield* this.#store
-          .updateAgent({ agentId: created.id, title: SUBAGENT_TITLE, ...creatorLimits(caller) })
-          .pipe(toToolOperationFailed);
-        const sent = yield* this.#sendMessage(
-          {
-            ...params,
-            tool: "send_message",
-            arguments: { recipientAgentIds: [created.id], text: args.task, expectsReply: true },
-          },
-          senderAgentId,
-        );
-        const messageId = sent.success ? sentMessageId(sent) : null;
-        if (!messageId) throw new Error("OpenBot could not give the task to the sub-agent.");
-        return messageId;
-      }).pipe(
-        Effect.catchDefect((cause) => Effect.fail(new ToolOperationFailed({ cause }))),
-        Effect.tapError(() => this.#hooks.deleteAgent(created.id).pipe(Effect.ignore)),
+      const deadlineAt = new Date(
+        Date.now() + (args.timeoutMinutes ?? SUBAGENT_TIMEOUT_MINUTES) * 60_000,
+      ).toISOString();
+      // Started one after the other; each only queues its task, so the sub-agents run in parallel.
+      const subagents = yield* Effect.forEach(args.tasks, (task) =>
+        this.#startOneSubagent(params, caller, task, deadlineAt).pipe(
+          Effect.catch((failure) =>
+            Effect.succeed({ name: task.name, status: "failed", error: errorMessage(failure.cause) }),
+          ),
+        ),
       );
-      Effect.runFork(this.#removeSubagentWhenDone(created.id, started));
       return {
-        success: true,
+        success: subagents.some((subagent) => subagent.status === "started"),
         contentItems: [
           {
             type: "inputText",
             text: JSON.stringify({
-              status: "started",
-              agentId: created.id,
-              name: created.name,
-              messageId: started,
-              note: "OpenBot sends you the sub-agent's result as a message, then deletes the sub-agent. Do not wait for it in this turn.",
+              subagents,
+              deadlineAt,
+              note: "Each sub-agent sends you its result as a message, then OpenBot deletes it. Do not wait for them in this turn. list_subagents shows their state; stop_subagent stops one.",
             }),
           },
         ],
@@ -3647,14 +3644,156 @@ export class OpenBotToolRouter {
     Effect.uninterruptible,
   );
 
-  /** Deletes a sub-agent once it has answered its task and its turn has ended. */
-  #removeSubagentWhenDone(agentId: string, taskMessageId: string): Effect.Effect<void> {
-    // ponytail: polls in memory; after a restart the sub-agent stays in the sidebar until someone deletes it.
+  #startOneSubagent(
+    params: DynamicToolCallParams,
+    caller: AgentSummary,
+    task: { name: string; task: string },
+    deadlineAt: string,
+  ): Effect.Effect<{ name: string; status: "started"; runId: string; agentId: string }, ToolOperationFailed> {
     return Effect.gen({ self: this }, function* () {
-      while (this.#hooks.listAgents().some((agent) => agent.id === agentId)) {
+      const created = yield* this.#hooks.createAgentProfile({
+        name: task.name,
+        description: `Temporary sub-agent of ${caller.name}. OpenBot deletes it after its result.`,
+        avatarSeed: randomUUID(),
+        avatarHue: caller.avatarHue,
+        provider: caller.provider,
+        model: caller.model,
+        reasoningEffort: caller.reasoningEffort,
+        ...(caller.providerAccountId ? { providerAccountId: caller.providerAccountId } : {}),
+      });
+      const runId = randomUUID();
+      this.#subagentRuns.insert({
+        id: runId,
+        callerAgentId: caller.id,
+        subagentId: created.id,
+        name: created.name,
+        task: task.task,
+        createdAt: new Date().toISOString(),
+        deadlineAt,
+      });
+      yield* Effect.gen({ self: this }, function* () {
+        if (!this.#approvalAutomation.autoApproves(caller.id) && this.#approvalAutomation.autoApproves(created.id))
+          yield* this.#approvalAutomation.set({ agentId: created.id, autoApprove: false }).pipe(toToolOperationFailed);
+        yield* this.#store
+          .updateAgent({ agentId: created.id, title: SUBAGENT_TITLE, ...creatorLimits(caller) })
+          .pipe(toToolOperationFailed);
+        const sent = yield* this.#sendMessage(
+          {
+            ...params,
+            // One call sends several tasks: each needs its own idempotency key.
+            callId: `${params.callId}:subagent:${runId}`,
+            tool: "send_message",
+            arguments: { recipientAgentIds: [created.id], text: task.task, expectsReply: true },
+          },
+          caller.id,
+        );
+        const messageId = sent.success ? sentMessageId(sent) : null;
+        if (!messageId) throw new Error("OpenBot could not give the task to the sub-agent.");
+        this.#subagentRuns.setMessage(runId, messageId);
+      }).pipe(
+        Effect.catchDefect((cause) => Effect.fail(new ToolOperationFailed({ cause }))),
+        Effect.tapError((failure) =>
+          Effect.sync(() =>
+            this.#subagentRuns.finish(
+              runId,
+              { state: "failed", error: errorMessage(failure.cause) },
+              new Date().toISOString(),
+            ),
+          ).pipe(Effect.andThen(this.#hooks.deleteAgent(created.id)), Effect.ignore),
+        ),
+      );
+      Effect.runFork(this.#watchSubagentRun(runId));
+      return { name: created.name, status: "started" as const, runId, agentId: created.id };
+    });
+  }
+
+  /** Follows the sub-agents left open by a previous run of OpenBot. */
+  resumeSubagentRuns(): void {
+    for (const run of this.#subagentRuns.list()) {
+      const open = run.state === "todo" || run.state === "running";
+      if (open || this.#hooks.listAgents().some((agent) => agent.id === run.subagentId))
+        Effect.runFork(this.#watchSubagentRun(run.id));
+    }
+  }
+
+  listSubagentRuns(callerAgentId?: string): SubagentRun[] {
+    return this.#subagentRuns.list(callerAgentId);
+  }
+
+  /** Stops an open run: marks it failed, interrupts the sub-agent and tells the caller. */
+  stopSubagentRun(runId: string, reason = "The user stopped this sub-agent."): Effect.Effect<boolean> {
+    return Effect.gen({ self: this }, function* () {
+      const run = this.#subagentRuns.get(runId);
+      if (!run || !this.#subagentRuns.finish(runId, { state: "failed", error: reason }, new Date().toISOString()))
+        return false;
+      const messageId = this.#subagentRuns.messageId(runId);
+      const delivery = messageId ? this.#mailbox.deliveryForMessage(messageId, run.subagentId)?.delivery : undefined;
+      if (delivery?.turnId && (delivery.status === "starting" || delivery.status === "running"))
+        yield* this.#hooks.interrupt(run.subagentId, delivery.turnId, () => true).pipe(Effect.ignore);
+      if (messageId && this.#hooks.listAgents().some((agent) => agent.id === run.callerAgentId)) {
+        yield* this.#mailbox
+          .enqueue({
+            sender: { kind: "agent", agentId: run.subagentId },
+            recipientAgentIds: [run.callerAgentId],
+            text: [
+              "Status: blocked",
+              `Result: OpenBot note, not written by this sub-agent: ${reason}`,
+              "Evidence: none",
+              "Unblock: Start a new sub-agent if you still need the result.",
+            ].join("\n"),
+            replyToMessageId: messageId,
+            expectsReply: false,
+            idempotencyKey: `subagent-stopped:${runId}`,
+          })
+          .pipe(Effect.ignore);
+        this.#mailboxSync.emitQueue(run.callerAgentId);
+        this.#drain.scheduleDrain(run.callerAgentId);
+      }
+      return true;
+    });
+  }
+
+  /** Moves a run across the board, then deletes its sub-agent once the run is over. */
+  #watchSubagentRun(runId: string): Effect.Effect<void> {
+    // ponytail: one in-memory poll per run; resumeSubagentRuns restarts them after a restart.
+    return Effect.gen({ self: this }, function* () {
+      while (true) {
         yield* Effect.sleep(SUBAGENT_CHECK_MS);
-        if (!this.#mailbox.hasReplyFrom(agentId, taskMessageId)) continue;
-        if (Result.isSuccess(yield* Effect.result(this.#hooks.deleteAgent(agentId)))) return;
+        const run = this.#subagentRuns.get(runId);
+        if (!run) return;
+        const exists = this.#hooks.listAgents().some((agent) => agent.id === run.subagentId);
+        if (run.state === "done" || run.state === "failed") {
+          if (!exists || Result.isSuccess(yield* Effect.result(this.#hooks.deleteAgent(run.subagentId)))) return;
+          continue;
+        }
+        const now = new Date().toISOString();
+        const messageId = this.#subagentRuns.messageId(runId);
+        if (!messageId) {
+          if (!exists)
+            this.#subagentRuns.finish(
+              runId,
+              { state: "failed", error: "OpenBot stopped before the task was sent." },
+              now,
+            );
+          continue;
+        }
+        const reply = this.#mailbox.replyFrom(run.subagentId, messageId);
+        const delivery = this.#mailbox.deliveryForMessage(messageId, run.subagentId)?.delivery;
+        if (reply)
+          this.#subagentRuns.finish(
+            runId,
+            reply.failed ? { state: "failed", error: reply.text } : { state: "done", result: reply.text },
+            now,
+          );
+        else if (!exists)
+          this.#subagentRuns.finish(
+            runId,
+            { state: "failed", error: "The sub-agent was deleted before it answered." },
+            now,
+          );
+        else if (Date.parse(run.deadlineAt) <= Date.now())
+          yield* this.stopSubagentRun(runId, "The sub-agent did not finish before its time limit.");
+        else if (delivery?.status === "running") this.#subagentRuns.markRunning(runId, now);
       }
     });
   }
@@ -4010,12 +4149,17 @@ export class OpenBotToolRouter {
 
 const SUBAGENT_TITLE = "Temporary sub-agent";
 const SUBAGENT_CHECK_MS = 2000;
+const SUBAGENT_TIMEOUT_MINUTES = 30;
 
 function creatorLimits(caller: AgentSummary): Pick<UpdateAgentInput, "access" | "computerUse"> {
   return {
     ...(workspaceAccessEnforced(caller) ? { access: "workspace" } : {}),
     ...(agentComputerUseEnabled(caller) ? {} : { computerUse: false }),
   };
+}
+
+function errorMessage(cause: unknown): string {
+  return cause instanceof Error ? cause.message : String(cause);
 }
 
 function sentMessageId(response: OpenBotToolResponse): string | null {

@@ -602,6 +602,7 @@ import type {
   StorageDisk,
   StorageUsage,
 } from "./ipc-storage";
+import type { SubagentRun } from "./ipc-subagent-runs";
 import type {
   ConfigureHostInput,
   CreateTeamInviteInput,
@@ -1639,6 +1640,8 @@ export const IPC_ENDPOINTS = {
     listActiveQueues: scopedRequest<string[], AgentActiveQueues | null>()("agent:list-active-queues"),
     listWaits: scopedRequest<string, AgentWaitsSnapshot>()("agent:list-waits"),
     cancelWait: scopedRequest<CancelAgentWaitInput, void>()("agent:cancel-wait"),
+    listSubagentRuns: scopedQuery<SubagentRun[]>()("agent:subagents:list"),
+    stopSubagentRun: scopedRequest<string, void>()("agent:subagents:stop"),
     listPinnedMessages: scopedRequest<string, PinnedMessagesSnapshot>()("agent:list-pinned-messages"),
     setMessagePinned: scopedRequest<SetMessagePinnedInput, PinnedMessagesSnapshot>()("agent:set-message-pinned"),
     listTasks: scopedRequest<string, AgentTasksSnapshot>()("agent:tasks:list"),

@@ -2631,6 +2631,15 @@ export class MailboxStore {
     );
   }
 
+  /** The first answer of an agent to a request; `failed` when it is OpenBot's note that the request failed. */
+  replyFrom(agentId: string, messageId: string): { text: string; failed: boolean } | null {
+    const reply = this.#state.messages.find(
+      (message) =>
+        message.sender.kind === "agent" && message.sender.agentId === agentId && message.replyToMessageId === messageId,
+    );
+    return reply ? { text: reply.text, failed: this.#failedRequestNoteIds().has(reply.id) } : null;
+  }
+
   hasOwnReplyFrom(deliveryId: string): boolean {
     const delivery = this.#deliveryById(deliveryId);
     if (!delivery?.turnId) return false;

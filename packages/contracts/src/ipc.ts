@@ -104,6 +104,7 @@ export * from "./ipc-sidebar-layout";
 export * from "./ipc-sidebar-pins";
 export * from "./ipc-skills";
 export * from "./ipc-storage";
+export * from "./ipc-subagent-runs";
 export * from "./ipc-team-host";
 export * from "./ipc-vault";
 export * from "./ipc-voice";
