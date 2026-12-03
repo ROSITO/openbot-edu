@@ -18,6 +18,7 @@ describe("toolTraceDetail", () => {
       },
     };
     expect(toolTraceDetail(done).stepTool).toBe("openbot.web_search, openbot.send_message");
+    expect(toolTraceDetail({ ...running, result: { metadata: { toolCalls: [] } } }).stepTool).toBe("code");
   });
 
   it("keeps a shell command as a command with no tool name", () => {

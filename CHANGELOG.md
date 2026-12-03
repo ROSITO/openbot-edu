@@ -34,7 +34,8 @@ All notable changes to OpenBot will be documented here. The project follows
   - Outils utilisés : chaque carte du tableau indique les outils appelés par le sous-agent et leur
     nombre, et signale « Aucun outil utilisé : résultat non vérifié » ; le bilan donne les mêmes
     informations à l'agent. La trace de chaque tour garde désormais le nom de l'outil appelé ; pour
-    l'outil `execute` des agents en mode code (dont Albert), ce sont les outils que son code a appelés.
+    l'outil `execute` des agents en mode code (dont Albert), ce sont les outils que son code a appelés,
+    ou « code » s'il n'en a appelé aucun.
   - Migration 72 (colonnes de lot, de limite et d'outils dans `subagent_runs`). Le tableau distant
     reçoit ces champs en option : un serveur plus ancien continue de fonctionner.
 
