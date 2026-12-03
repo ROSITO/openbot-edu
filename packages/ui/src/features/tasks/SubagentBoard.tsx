@@ -146,6 +146,25 @@ function SubagentCard(props: { run: SubagentRun; caller: AgentProfile | undefine
       <Show when={outcome()} fallback={<p class="subagent-card-preview">{props.run.task}</p>}>
         {(text) => <p class="subagent-card-preview">{text()}</p>}
       </Show>
+      <Show when={props.run.toolsUsed}>
+        {(tools) => (
+          <Show
+            when={tools().length > 0}
+            fallback={
+              <p class="subagent-card-tools" data-unchecked="true">
+                {t("conversation.subagents.noTools")}
+              </p>
+            }
+          >
+            <p class="subagent-card-tools" title={tools().join(", ")}>
+              {t("conversation.subagents.tools", {
+                tools: tools().join(", "),
+                count: props.run.toolCalls ?? tools().length,
+              })}
+            </p>
+          </Show>
+        )}
+      </Show>
       <details class="subagent-card-details">
         <summary>{t("conversation.subagents.task")}</summary>
         <p>{props.run.task}</p>

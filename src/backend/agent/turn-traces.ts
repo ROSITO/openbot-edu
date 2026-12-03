@@ -60,6 +60,7 @@ export class TurnTraces {
     const command = event.command?.trim();
     if (kind === "tool" && step.command === undefined && command)
       step.command = redactText(command).slice(0, CONVERSATION_TRACE_TEXT_LIMIT);
+    if (kind === "tool" && step.tool === undefined && event.tool) step.tool = event.tool.slice(0, 200);
     if (kind === "tool" && step.recipientAgentIds === undefined && event.recipientAgentIds?.length)
       step.recipientAgentIds = [...event.recipientAgentIds];
     if (kind === "tool" && step.error === undefined && event.error) step.error = event.error;

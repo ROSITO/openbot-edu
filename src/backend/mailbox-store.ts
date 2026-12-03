@@ -323,6 +323,7 @@ export class MailboxStore {
   readonly #deliveryGate = new MailboxDeliveryGate();
   readonly #stagedGeneratedAttachments = new Map<string, StoredGeneratedAttachment>();
   #state: StoredState = structuredClone(EMPTY_STATE);
+  #quietReply: (replyToMessageId: string, idempotencyKey: string | undefined) => boolean = () => false;
   #taskRunsInProvider: (agentId: string, taskId: string) => boolean = () => false;
   #keptConversationIndex: ConversationIndex | undefined;
   #keptTaskRequestDeliveries: KeptTaskRequestDeliveries | undefined;
@@ -613,6 +614,11 @@ export class MailboxStore {
     );
   }
 
+  /** Agent answers this says yes to are kept as read: they do not start a turn of their recipient. */
+  setQuietReplies(isQuiet: (replyToMessageId: string, idempotencyKey: string | undefined) => boolean): void {
+    this.#quietReply = isQuiet;
+  }
+
   enqueue = Effect.fn("MailboxStore.enqueue")(function* (
     this: MailboxStore,
     input: EnqueueInput,
@@ -726,12 +732,16 @@ export class MailboxStore {
         ...(input.agentSetup ? { agentSetup: true as const } : {}),
         createdAt,
       };
+      const quiet =
+        input.sender.kind === "agent" &&
+        !!input.replyToMessageId &&
+        this.#quietReply(input.replyToMessageId, input.idempotencyKey);
       const deliveries = recipients.map<StoredDelivery>((recipientAgentId) => ({
         id: randomUUID(),
         messageId,
         recipientAgentId,
         queueOrder: this.#nextQueueOrder(recipientAgentId),
-        status: "queued",
+        status: quiet ? "completed" : "queued",
         turnId: null,
         error: null,
         createdAt,

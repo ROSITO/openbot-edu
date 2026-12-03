@@ -507,10 +507,14 @@ function messageRecipients(item: ThreadItem): string[] {
     .slice(0, INPUT_LIMITS.messageRecipients);
 }
 
-export function toolTraceDetail(item: ThreadItem): { command: string | null; recipientAgentIds: string[] | null } {
+export function toolTraceDetail(item: ThreadItem): {
+  command: string | null;
+  tool: string | null;
+  recipientAgentIds: string[] | null;
+} {
   const command = getString(item, "command");
   const recipients = openBotTool(item) === "send_message" ? messageRecipients(item) : [];
-  return { command, recipientAgentIds: recipients.length > 0 ? recipients : null };
+  return { command, tool: toolCallName(item), recipientAgentIds: recipients.length > 0 ? recipients : null };
 }
 
 export function toolFailed(item: ThreadItem): boolean {
