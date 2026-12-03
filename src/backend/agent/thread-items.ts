@@ -523,14 +523,13 @@ export function toolTraceDetail(item: ThreadItem): {
  */
 function stepToolName(item: ThreadItem): string | null {
   if (item.type === "toolCall" && getString(item, "name") === "execute") {
-    const metadata = getRecord(getRecord(item, "result"), "metadata");
-    if (Array.isArray(metadata?.toolCalls) && metadata.toolCalls.length === 0) return "code";
-    const calls = getArray(metadata, "toolCalls").flatMap((call) => {
+    const calls = getArray(getRecord(getRecord(item, "result"), "metadata"), "toolCalls").flatMap((call) => {
       const tool = getString(call, "tool");
       const name = tool === "openbot.tool_call" ? getString(getRecord(call, "input"), "name") : tool;
       return name ? [name] : [];
     });
     if (calls.length > 0) return [...new Set(calls)].join(", ");
+    if (item.result !== undefined && item.result !== null) return "code";
   }
   return toolCallName(item);
 }
