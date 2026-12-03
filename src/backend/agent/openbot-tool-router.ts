@@ -3893,7 +3893,9 @@ export class OpenBotToolRouter {
       }
     }
     const steps = trace?.steps.filter((step) => step.kind === "tool") ?? [];
-    const tools = new Set(steps.map((step) => step.tool ?? (step.command ? "shell" : (step.text ?? "tool"))));
+    const tools = new Set(
+      steps.flatMap((step) => step.tool?.split(", ") ?? [step.command ? "shell" : (step.text ?? "tool")]),
+    );
     this.#subagentRuns.setTools(runId, [...tools], steps.length);
   }
 

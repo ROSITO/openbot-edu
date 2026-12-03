@@ -509,12 +509,25 @@ function messageRecipients(item: ThreadItem): string[] {
 
 export function toolTraceDetail(item: ThreadItem): {
   command: string | null;
-  tool: string | null;
+  stepTool: string | null;
   recipientAgentIds: string[] | null;
 } {
   const command = getString(item, "command");
   const recipients = openBotTool(item) === "send_message" ? messageRecipients(item) : [];
-  return { command, tool: toolCallName(item), recipientAgentIds: recipients.length > 0 ? recipients : null };
+  return { command, stepTool: stepToolName(item), recipientAgentIds: recipients.length > 0 ? recipients : null };
+}
+
+/** The tool a trace step names. A code-mode `execute` names the tools its code called, once it is over. */
+function stepToolName(item: ThreadItem): string | null {
+  if (item.type === "toolCall" && getString(item, "name") === "execute") {
+    const calls = getArray(getRecord(getRecord(item, "result"), "metadata"), "toolCalls").flatMap((call) => {
+      const tool = getString(call, "tool");
+      const name = tool === "openbot.tool_call" ? getString(getRecord(call, "input"), "name") : tool;
+      return name ? [name] : [];
+    });
+    if (calls.length > 0) return [...new Set(calls)].join(", ");
+  }
+  return toolCallName(item);
 }
 
 export function toolFailed(item: ThreadItem): boolean {
