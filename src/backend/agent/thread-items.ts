@@ -507,10 +507,31 @@ function messageRecipients(item: ThreadItem): string[] {
     .slice(0, INPUT_LIMITS.messageRecipients);
 }
 
-export function toolTraceDetail(item: ThreadItem): { command: string | null; recipientAgentIds: string[] | null } {
+export function toolTraceDetail(item: ThreadItem): {
+  command: string | null;
+  stepTool: string | null;
+  recipientAgentIds: string[] | null;
+} {
   const command = getString(item, "command");
   const recipients = openBotTool(item) === "send_message" ? messageRecipients(item) : [];
-  return { command, recipientAgentIds: recipients.length > 0 ? recipients : null };
+  return { command, stepTool: stepToolName(item), recipientAgentIds: recipients.length > 0 ? recipients : null };
+}
+
+/**
+ * The tool a trace step names. A code-mode `execute` names the tools its code called once it is over,
+ * or "code" when its code called none.
+ */
+function stepToolName(item: ThreadItem): string | null {
+  if (item.type === "toolCall" && getString(item, "name") === "execute") {
+    const calls = getArray(getRecord(getRecord(item, "result"), "metadata"), "toolCalls").flatMap((call) => {
+      const tool = getString(call, "tool");
+      const name = tool === "openbot.tool_call" ? getString(getRecord(call, "input"), "name") : tool;
+      return name ? [name] : [];
+    });
+    if (calls.length > 0) return [...new Set(calls)].join(", ");
+    if (item.result !== undefined && item.result !== null) return "code";
+  }
+  return toolCallName(item);
 }
 
 export function toolFailed(item: ThreadItem): boolean {

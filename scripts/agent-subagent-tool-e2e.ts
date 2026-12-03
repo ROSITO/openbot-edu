@@ -87,6 +87,13 @@ const answer = (message) => {
       }
       const subtask = subtaskThreads.get(params.threadId);
       if (subtask === "HANG") return;
+      if (subtask === "TOOL") {
+        // A sub-agent that runs one shell command before it answers.
+        const item = { type: "commandExecution", id: "command-" + turnId, command: "ls", status: "inProgress" };
+        write({ method: "item/started", params: { threadId: params.threadId, turnId, item } });
+        const done = { ...item, status: "completed", exitCode: 0, aggregatedOutput: "file" };
+        write({ method: "item/completed", params: { threadId: params.threadId, turnId, item: done } });
+      }
       if (subtask) return setTimeout(() => finish(params.threadId, turnId, "Result " + subtask), ${WORK_MS});
       const calls = text.includes(${JSON.stringify(CALL_MARK)}) ? [...text.matchAll(/<<ARGS([\\s\\S]*?)ARGS>>/g)] : [];
       const match = calls.at(-1);
@@ -278,6 +285,7 @@ try {
       { name: "Gamma", task: `Do ${SUBTASK}HANG.` },
     ],
     timeoutMinutes: 5,
+    waitForAll: false,
   });
   const subagents: { name: string; status: string; runId: string; agentId: string }[] = started.json?.subagents ?? [];
   pass(
@@ -368,6 +376,61 @@ try {
   );
   const again = await callTool("stop_subagent", { runId: gamma.id });
   pass("stop_subagent on a finished task changes nothing", again.ok && again.json.stopped === false, again.text);
+
+  // A batch of three, two at a time, with one summary at the end.
+  const batch = await callTool("start_subagent", {
+    tasks: [
+      { name: "Delta", task: `Do ${SUBTASK}TOOL.` },
+      { name: "Echo", task: `Do ${SUBTASK}E.` },
+      { name: "Foxtrot", task: `Do ${SUBTASK}F.` },
+    ],
+    maxParallel: 2,
+  });
+  const statuses = (batch.json?.subagents ?? []).map((subagent: { status: string }) => subagent.status);
+  pass(
+    "With maxParallel 2, two tasks start and the third waits",
+    batch.ok && JSON.stringify(statuses) === JSON.stringify(["started", "started", "waiting"]),
+    batch.text,
+  );
+  const batchNames = ["Delta", "Echo", "Foxtrot"];
+  let mostAtWork = 0;
+  await waitFor(
+    "the batch to end",
+    () => {
+      const batchRuns = batchNames.map(byName);
+      mostAtWork = Math.max(mostAtWork, batchRuns.filter((run) => run?.state === "running").length);
+      return batchRuns.every((run) => run?.state === "done");
+    },
+    45_000,
+  );
+  pass("Never more than two sub-agents of the batch work at once", mostAtWork === 2, String(mostAtWork));
+  const summary = await waitFor("the batch summary", () =>
+    inputs().find((input) => input.text.includes("all 3 sub-agents of your start_subagent call are over")),
+  );
+  pass(
+    "The summary carries every result",
+    ["Result TOOL", "Result E", "Result F"].every((result) => summary.text.includes(result)),
+    summary.text,
+  );
+  pass(
+    "The caller is woken once, by the summary, not by each result",
+    ["Result TOOL", "Result E", "Result F"].every(
+      (result) => inputs().filter((input) => input.text.includes(result)).length === 1,
+    ),
+  );
+  pass(
+    "The board shows the tools each sub-agent called",
+    JSON.stringify(byName("Delta")?.toolsUsed) === JSON.stringify(["shell"]) &&
+      byName("Delta")?.toolCalls === 1 &&
+      JSON.stringify(byName("Echo")?.toolsUsed) === "[]",
+    JSON.stringify(batchNames.map(byName)),
+  );
+  pass(
+    "The summary flags a result that rests on no tool",
+    summary.text.includes("Tools called: shell (1 calls)") &&
+      summary.text.includes("Tools called: none. Treat this result as unchecked."),
+    summary.text,
+  );
 
   report.passed = true;
 } catch (error) {

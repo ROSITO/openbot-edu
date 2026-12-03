@@ -223,7 +223,7 @@ export const startSubagentToolSchema = z
       .array(subagentTaskSchema)
       .min(1)
       .max(SUBAGENT_BATCH_LIMIT)
-      .describe("One entry per sub-agent. OpenBot starts them all at once, so they run in parallel."),
+      .describe("One entry per sub-agent. They run in parallel, up to maxParallel at a time."),
     timeoutMinutes: z
       .number()
       .int()
@@ -231,6 +231,19 @@ export const startSubagentToolSchema = z
       .max(240)
       .optional()
       .describe("Minutes before OpenBot stops an unfinished sub-agent and marks its task failed. Default 30."),
+    maxParallel: z
+      .number()
+      .int()
+      .min(1)
+      .max(SUBAGENT_BATCH_LIMIT)
+      .optional()
+      .describe("How many sub-agents work at the same time; the other tasks wait their turn. Default 3."),
+    waitForAll: z
+      .boolean()
+      .optional()
+      .describe(
+        "true (default): you get one summary message when every task is over. false: each result comes to you as soon as it is ready.",
+      ),
   })
   .strict();
 

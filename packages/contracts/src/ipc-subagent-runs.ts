@@ -21,7 +21,14 @@ export interface SubagentRun {
   startedAt: string | null;
   finishedAt: string | null;
   deadlineAt: string;
+  /** Runs started by the same call. Absent from servers older than the batches. */
+  batchId?: string | null | undefined;
+  /** Tools the sub-agent called, from its turn trace; null until the run is over. */
+  toolsUsed?: string[] | null | undefined;
+  toolCalls?: number | null | undefined;
 }
+
+export const SUBAGENT_TOOLS_LIMIT = 40;
 
 function isSubagentRun(value: unknown): value is SubagentRun {
   return (
@@ -37,7 +44,16 @@ function isSubagentRun(value: unknown): value is SubagentRun {
     isBoundedString(value.createdAt, 160) &&
     (value.startedAt === null || isBoundedString(value.startedAt, 160)) &&
     (value.finishedAt === null || isBoundedString(value.finishedAt, 160)) &&
-    isBoundedString(value.deadlineAt, 160)
+    isBoundedString(value.deadlineAt, 160) &&
+    (value.batchId === undefined || value.batchId === null || isIdentifier(value.batchId)) &&
+    (value.toolsUsed === undefined ||
+      value.toolsUsed === null ||
+      (Array.isArray(value.toolsUsed) &&
+        value.toolsUsed.length <= SUBAGENT_TOOLS_LIMIT &&
+        value.toolsUsed.every((tool) => isBoundedString(tool, 200)))) &&
+    (value.toolCalls === undefined ||
+      value.toolCalls === null ||
+      (Number.isInteger(value.toolCalls) && Number(value.toolCalls) >= 0))
   );
 }
 

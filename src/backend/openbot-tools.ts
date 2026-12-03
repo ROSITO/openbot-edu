@@ -486,7 +486,7 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
   {
     name: "start_subagent",
     description:
-      "Start temporary sub-agents, one per entry of tasks (up to 8), then continue or end your turn. They run in parallel. Each is a new OpenBot agent with your provider, model, effort, account, access and Computer Use limits. Each sends you its result as a message, then OpenBot deletes it and its workspace, so ask it to save files you need in the shared folder. A sub-agent still working after timeoutMinutes (default 30) is stopped and its task marked failed. The user follows them on the Sub-agents board. Use create_agent for a lasting teammate.",
+      "Start temporary sub-agents, one per entry of tasks (up to 8), then continue or end your turn. They run in parallel, maxParallel at a time (default 3); the other tasks wait. Each is a new OpenBot agent with your provider, model, effort, account, access and Computer Use limits. By default you get one summary message when all are over, with each result and the tools each sub-agent called (no tool means the result was not checked); with waitForAll false each result comes as its own message. OpenBot then deletes each sub-agent and its workspace, so ask it to save files you need in the shared folder. A sub-agent still working after timeoutMinutes (default 30) is stopped and its task marked failed. The user follows them on the Sub-agents board. Use create_agent for a lasting teammate.",
     shape: startSubagentToolSchema.shape,
   },
   {

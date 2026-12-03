@@ -47,6 +47,7 @@ import type {
   AvatarColor,
   AvatarImageInput,
   ConversationMessage,
+  ConversationTurnTrace,
   CreateAgentInput,
   ImageGenerationInfo,
   McpServerConfig,
@@ -260,7 +261,7 @@ import {
 } from "./setting-links";
 import { type AgentSidebar, handleSidebarTool, SIDEBAR_TOOL_NAMES } from "./sidebar-tools";
 import { LOCAL_SKILL_TOOL_DEFINITIONS, type LocalSkillTools, runLocalSkillTool } from "./skill-tools";
-import { SubagentRunStore } from "./subagent-run-store";
+import { type SubagentBatchContext, SubagentRunStore } from "./subagent-run-store";
 import { isDynamicToolCall } from "./thread-items";
 import { toolCallIdempotencyKey } from "./tool-call-idempotency";
 import {
@@ -567,6 +568,7 @@ export class OpenBotToolRouter {
   readonly #memories: AgentMemories;
   readonly #waits: AgentWaits;
   readonly #subagentRuns: SubagentRunStore;
+  readonly #sendingSubagents = new Set<string>();
   readonly #tasks: AgentTasks;
   readonly #messagePins: MessagePins;
   readonly #drain: DrainScheduler;
@@ -640,6 +642,11 @@ export class OpenBotToolRouter {
     this.#memories = options.memories;
     this.#waits = options.waits;
     this.#subagentRuns = new SubagentRunStore(options.store.database);
+    // Answers to a batch that waits for all stay quiet; the batch summary wakes the caller once.
+    this.#mailbox.setQuietReplies(
+      (replyToMessageId, idempotencyKey) =>
+        !idempotencyKey?.startsWith(SUBAGENT_SUMMARY_KEY_PREFIX) && this.#subagentRuns.waitsForAll(replyToMessageId),
+    );
     this.#tasks = options.tasks;
     this.#messagePins = options.messagePins;
     this.#drain = options.drain;
@@ -3615,26 +3622,47 @@ export class OpenBotToolRouter {
       const caller = this.#requireAgent(senderAgentId);
       if (!this.#hooks.listModels().some((model) => model.provider === caller.provider && model.id === caller.model))
         throw new AgentSettingsRefused(sourceText("error.agent.creatorModelNotListed", { model: caller.model }));
-      const deadlineAt = new Date(
-        Date.now() + (args.timeoutMinutes ?? SUBAGENT_TIMEOUT_MINUTES) * 60_000,
-      ).toISOString();
-      // Started one after the other; each only queues its task, so the sub-agents run in parallel.
-      const subagents = yield* Effect.forEach(args.tasks, (task) =>
-        this.#startOneSubagent(params, caller, task, deadlineAt).pipe(
+      const batch: SubagentBatchContext = {
+        batchId: randomUUID(),
+        waitAll: args.waitForAll ?? true,
+        maxParallel: args.maxParallel ?? SUBAGENT_PARALLEL_DEFAULT,
+        timeoutMinutes: args.timeoutMinutes ?? SUBAGENT_TIMEOUT_MINUTES,
+        threadId: params.threadId,
+        turnId: params.turnId,
+        callId: params.callId,
+      };
+      const prepared = yield* Effect.forEach(args.tasks, (task) =>
+        this.#prepareSubagent(caller, task, batch).pipe(
           Effect.catch((failure) =>
-            Effect.succeed({ name: task.name, status: "failed", error: errorMessage(failure.cause) }),
+            Effect.succeed({ name: task.name, status: "failed" as const, error: errorMessage(failure.cause) }),
           ),
         ),
       );
+      yield* this.#fillBatch(batch.batchId);
+      const rows = new Map(this.#subagentRuns.batch(batch.batchId).map((row) => [row.run.id, row]));
+      const subagents = prepared.map((subagent) => {
+        if (subagent.status === "failed") return subagent;
+        const row = rows.get(subagent.runId);
+        if (!row || row.run.state === "failed")
+          return { name: subagent.name, status: "failed" as const, error: row?.run.error ?? "Not started." };
+        return { ...subagent, status: row.sent ? ("started" as const) : ("waiting" as const) };
+      });
       return {
-        success: subagents.some((subagent) => subagent.status === "started"),
+        success: subagents.some((subagent) => subagent.status !== "failed"),
         contentItems: [
           {
             type: "inputText",
             text: JSON.stringify({
               subagents,
-              deadlineAt,
-              note: "Each sub-agent sends you its result as a message, then OpenBot deletes it. Do not wait for them in this turn. list_subagents shows their state; stop_subagent stops one.",
+              maxParallel: batch.maxParallel,
+              timeoutMinutes: batch.timeoutMinutes,
+              note: [
+                `At most ${batch.maxParallel} sub-agents work at once; a waiting one starts when another is over, and its time limit counts from then.`,
+                batch.waitAll
+                  ? "OpenBot sends you one summary message when every sub-agent is over, with each result and the tools each one called."
+                  : "Each sub-agent sends you its result as a message.",
+                "OpenBot then deletes them. Do not wait for them in this turn. list_subagents shows their state; stop_subagent stops one.",
+              ].join(" "),
             }),
           },
         ],
@@ -3644,11 +3672,11 @@ export class OpenBotToolRouter {
     Effect.uninterruptible,
   );
 
-  #startOneSubagent(
-    params: DynamicToolCallParams,
+  /** Creates the sub-agent and its run; its task is sent by #fillBatch when a place is free. */
+  #prepareSubagent(
     caller: AgentSummary,
     task: { name: string; task: string },
-    deadlineAt: string,
+    batch: SubagentBatchContext,
   ): Effect.Effect<{ name: string; status: "started"; runId: string; agentId: string }, ToolOperationFailed> {
     return Effect.gen({ self: this }, function* () {
       const created = yield* this.#hooks.createAgentProfile({
@@ -3669,7 +3697,9 @@ export class OpenBotToolRouter {
         name: created.name,
         task: task.task,
         createdAt: new Date().toISOString(),
-        deadlineAt,
+        // Replaced when the task is sent.
+        deadlineAt: new Date(Date.now() + batch.timeoutMinutes * 60_000).toISOString(),
+        batch,
       });
       yield* Effect.gen({ self: this }, function* () {
         if (!this.#approvalAutomation.autoApproves(caller.id) && this.#approvalAutomation.autoApproves(created.id))
@@ -3677,34 +3707,74 @@ export class OpenBotToolRouter {
         yield* this.#store
           .updateAgent({ agentId: created.id, title: SUBAGENT_TITLE, ...creatorLimits(caller) })
           .pipe(toToolOperationFailed);
-        const sent = yield* this.#sendMessage(
-          {
-            ...params,
-            // One call sends several tasks: each needs its own idempotency key.
-            callId: `${params.callId}:subagent:${runId}`,
-            tool: "send_message",
-            arguments: { recipientAgentIds: [created.id], text: task.task, expectsReply: true },
-          },
-          caller.id,
-        );
-        const messageId = sent.success ? sentMessageId(sent) : null;
-        if (!messageId) throw new Error("OpenBot could not give the task to the sub-agent.");
-        this.#subagentRuns.setMessage(runId, messageId);
       }).pipe(
         Effect.catchDefect((cause) => Effect.fail(new ToolOperationFailed({ cause }))),
-        Effect.tapError((failure) =>
-          Effect.sync(() =>
-            this.#subagentRuns.finish(
-              runId,
-              { state: "failed", error: errorMessage(failure.cause) },
-              new Date().toISOString(),
-            ),
-          ).pipe(Effect.andThen(this.#hooks.deleteAgent(created.id)), Effect.ignore),
-        ),
+        Effect.tapError((failure) => this.#failUnsent(runId, created.id, errorMessage(failure.cause))),
       );
       Effect.runFork(this.#watchSubagentRun(runId));
       return { name: created.name, status: "started" as const, runId, agentId: created.id };
     });
+  }
+
+  /** Ends a run whose task never reached its sub-agent. */
+  #failUnsent(runId: string, subagentId: string, error: string): Effect.Effect<void> {
+    return Effect.sync(() => {
+      this.#subagentRuns.finish(runId, { state: "failed", error }, new Date().toISOString());
+      this.#subagentRuns.setTools(runId, [], 0);
+    }).pipe(Effect.andThen(this.#hooks.deleteAgent(subagentId)), Effect.ignore);
+  }
+
+  /** Sends waiting tasks of a batch while fewer than its maxParallel sub-agents are at work. */
+  #fillBatch(batchId: string): Effect.Effect<void> {
+    return Effect.gen({ self: this }, function* () {
+      const rows = this.#subagentRuns.batch(batchId);
+      const context = rows[0] ? this.#subagentRuns.batchContext(rows[0].run.id) : null;
+      if (!context) return;
+      const sending = (runId: string) => this.#sendingSubagents.has(runId);
+      const busy = rows.filter(
+        ({ run, sent }) => (run.state === "todo" || run.state === "running") && (sent || sending(run.id)),
+      ).length;
+      const next = rows
+        .filter(({ run, sent }) => run.state === "todo" && !sent && !sending(run.id))
+        .slice(0, Math.max(0, context.maxParallel - busy));
+      // Marked before any yield, so two watchers never send the same task or overfill the batch.
+      for (const { run } of next) this.#sendingSubagents.add(run.id);
+      yield* Effect.forEach(
+        next,
+        ({ run }) =>
+          this.#sendSubagentTask(run, context).pipe(
+            Effect.ensuring(Effect.sync(() => this.#sendingSubagents.delete(run.id))),
+          ),
+        { concurrency: "unbounded", discard: true },
+      );
+    });
+  }
+
+  #sendSubagentTask(run: SubagentRun, context: SubagentBatchContext): Effect.Effect<void> {
+    return Effect.gen({ self: this }, function* () {
+      const sent = yield* this.#sendMessage(
+        {
+          threadId: context.threadId,
+          turnId: context.turnId,
+          // One call sends several tasks: each needs its own idempotency key.
+          callId: `${context.callId}:subagent:${run.id}`,
+          namespace: null,
+          tool: "send_message",
+          arguments: { recipientAgentIds: [run.subagentId], text: run.task, expectsReply: true },
+        },
+        run.callerAgentId,
+      );
+      const messageId = sent.success ? sentMessageId(sent) : null;
+      if (!messageId) throw new Error("OpenBot could not give the task to the sub-agent.");
+      this.#subagentRuns.setMessage(
+        run.id,
+        messageId,
+        new Date(Date.now() + context.timeoutMinutes * 60_000).toISOString(),
+      );
+    }).pipe(
+      Effect.catchDefect((cause) => Effect.fail(new ToolOperationFailed({ cause }))),
+      Effect.catch((failure) => this.#failUnsent(run.id, run.subagentId, errorMessage(failure.cause))),
+    );
   }
 
   /** Follows the sub-agents left open by a previous run of OpenBot. */
@@ -3730,6 +3800,7 @@ export class OpenBotToolRouter {
       const delivery = messageId ? this.#mailbox.deliveryForMessage(messageId, run.subagentId)?.delivery : undefined;
       if (delivery?.turnId && (delivery.status === "starting" || delivery.status === "running"))
         yield* this.#hooks.interrupt(run.subagentId, delivery.turnId, () => true).pipe(Effect.ignore);
+      // In a batch that waits for all, this note stays quiet: the summary carries the reason.
       if (messageId && this.#hooks.listAgents().some((agent) => agent.id === run.callerAgentId)) {
         yield* this.#mailbox
           .enqueue({
@@ -3762,23 +3833,34 @@ export class OpenBotToolRouter {
         const run = this.#subagentRuns.get(runId);
         if (!run) return;
         const exists = this.#hooks.listAgents().some((agent) => agent.id === run.subagentId);
+        const now = new Date().toISOString();
+        const messageId = this.#subagentRuns.messageId(runId);
+        const delivery = messageId ? this.#mailbox.deliveryForMessage(messageId, run.subagentId)?.delivery : undefined;
         if (run.state === "done" || run.state === "failed") {
+          if (run.toolsUsed === null || run.toolsUsed === undefined) {
+            // An answer sent in the middle of a turn: let the turn end so its trace is complete.
+            const working = delivery?.status === "starting" || delivery?.status === "running";
+            if (exists && working && Date.now() - Date.parse(run.finishedAt ?? now) < SUBAGENT_TRACE_WAIT_MS) continue;
+            this.#recordTools(run.id, run.subagentId, delivery?.turnId ?? null);
+          }
+          if (run.batchId) {
+            yield* this.#sendBatchSummary(run.batchId, run.id);
+            yield* this.#fillBatch(run.batchId);
+          }
           if (!exists || Result.isSuccess(yield* Effect.result(this.#hooks.deleteAgent(run.subagentId)))) return;
           continue;
         }
-        const now = new Date().toISOString();
-        const messageId = this.#subagentRuns.messageId(runId);
         if (!messageId) {
-          if (!exists)
+          if (!exists || !run.batchId)
             this.#subagentRuns.finish(
               runId,
               { state: "failed", error: "OpenBot stopped before the task was sent." },
               now,
             );
+          else yield* this.#fillBatch(run.batchId);
           continue;
         }
         const reply = this.#mailbox.replyFrom(run.subagentId, messageId);
-        const delivery = this.#mailbox.deliveryForMessage(messageId, run.subagentId)?.delivery;
         if (reply)
           this.#subagentRuns.finish(
             runId,
@@ -3795,6 +3877,73 @@ export class OpenBotToolRouter {
           yield* this.stopSubagentRun(runId, "The sub-agent did not finish before its time limit.");
         else if (delivery?.status === "running") this.#subagentRuns.markRunning(runId, now);
       }
+    });
+  }
+
+  /** Stores which tools the sub-agent called for its task, from the trace of that turn. */
+  #recordTools(runId: string, subagentId: string, turnId: string | null): void {
+    let trace: ConversationTurnTrace | null | undefined = null;
+    if (turnId) {
+      const snapshot = this.#conversation.snapshot(subagentId);
+      trace = snapshot?.messages.findLast((message) => message.turnId === turnId && message.trace)?.trace;
+      try {
+        if (!trace && snapshot?.threadId) trace = this.#store.database.readTurnTrace(snapshot.threadId, turnId);
+      } catch (error) {
+        logger.warn("The trace of a sub-agent could not be read.", { error: toLogValue(error) });
+      }
+    }
+    const steps = trace?.steps.filter((step) => step.kind === "tool") ?? [];
+    const tools = new Set(
+      steps.flatMap((step) => step.tool?.split(", ") ?? [step.command ? "shell" : (step.text ?? "tool")]),
+    );
+    this.#subagentRuns.setTools(runId, [...tools], steps.length);
+  }
+
+  /** Once every run of a batch that waits for all is over, gives the caller one message with all results. */
+  #sendBatchSummary(batchId: string, fromRunId: string): Effect.Effect<void> {
+    return Effect.gen({ self: this }, function* () {
+      const rows = this.#subagentRuns.batch(batchId);
+      const context = rows[0] ? this.#subagentRuns.batchContext(rows[0].run.id) : null;
+      if (
+        !context?.waitAll ||
+        rows.some(({ run }) => run.state === "todo" || run.state === "running" || !run.toolsUsed)
+      )
+        return;
+      const callerId = rows[0]?.run.callerAgentId;
+      if (!callerId || !this.#hooks.listAgents().some((agent) => agent.id === callerId)) return;
+      // The summary answers one of the tasks, from the sub-agent that ended last when it got its task.
+      const anchor = rows.find(({ run, sent }) => sent && run.id === fromRunId) ?? rows.find(({ sent }) => sent);
+      const anchorMessage = anchor && this.#subagentRuns.messageId(anchor.run.id);
+      if (!anchor || !anchorMessage) return;
+      const done = rows.filter(({ run }) => run.state === "done").length;
+      const share = Math.floor((SUBAGENT_SUMMARY_LIMIT - 1000) / rows.length);
+      const sections = rows.map(({ run }) => {
+        const tools = run.toolsUsed ?? [];
+        return [
+          `## ${run.name} (runId ${run.id}): ${run.state}`,
+          tools.length > 0
+            ? `Tools called: ${tools.join(", ")} (${run.toolCalls ?? 0} calls)`
+            : "Tools called: none. Treat this result as unchecked.",
+          (run.result ?? run.error ?? "").slice(0, share),
+        ].join("\n");
+      });
+      yield* this.#mailbox
+        .enqueue({
+          sender: { kind: "agent", agentId: anchor.run.subagentId },
+          recipientAgentIds: [callerId],
+          text: [
+            `Status: ${done === rows.length ? "done" : "partial"}`,
+            `Result: OpenBot note, not written by a sub-agent: all ${rows.length} sub-agents of your start_subagent call are over, ${done} done and ${rows.length - done} failed.`,
+            "",
+            ...sections,
+          ].join("\n"),
+          replyToMessageId: anchorMessage,
+          expectsReply: false,
+          idempotencyKey: `${SUBAGENT_SUMMARY_KEY_PREFIX}${batchId}`,
+        })
+        .pipe(Effect.ignore);
+      this.#mailboxSync.emitQueue(callerId);
+      this.#drain.scheduleDrain(callerId);
     });
   }
 
@@ -4150,6 +4299,10 @@ export class OpenBotToolRouter {
 const SUBAGENT_TITLE = "Temporary sub-agent";
 const SUBAGENT_CHECK_MS = 2000;
 const SUBAGENT_TIMEOUT_MINUTES = 30;
+const SUBAGENT_PARALLEL_DEFAULT = 3;
+const SUBAGENT_TRACE_WAIT_MS = 60_000;
+const SUBAGENT_SUMMARY_LIMIT = 40_000;
+const SUBAGENT_SUMMARY_KEY_PREFIX = "subagent-summary:";
 
 function creatorLimits(caller: AgentSummary): Pick<UpdateAgentInput, "access" | "computerUse"> {
   return {

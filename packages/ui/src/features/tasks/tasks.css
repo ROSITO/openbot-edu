@@ -590,6 +590,19 @@ html.panel-resizing .tasks-page-side {
   gap: var(--openbot-space-1);
 }
 
+.subagent-card-tools {
+  margin: 0;
+  overflow: hidden;
+  color: var(--openbot-text-muted);
+  font-size: var(--openbot-text-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.subagent-card-tools[data-unchecked] {
+  color: var(--openbot-warning-text);
+}
+
 .subagent-card-preview {
   display: -webkit-box;
   margin: 0;

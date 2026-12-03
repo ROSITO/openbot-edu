@@ -254,5 +254,7 @@ export const messages = defineMessages("conversation", {
   "conversation.subagents.stop": "Stop",
   "conversation.subagents.stopError": "OpenBot could not stop this sub-agent.",
   "conversation.subagents.deadline": "stops at {time}",
+  "conversation.subagents.tools": "Tools: {tools} ({count} calls)",
+  "conversation.subagents.noTools": "No tool used: unchecked result",
   "conversation.tasks.title": "Threads",
 });

@@ -24,6 +24,20 @@ All notable changes to OpenBot will be documented here. The project follows
   et `bun run test:team-api-routes`.
 - Les messages d'un sous-agent terminé gardent son nom dans le fil de l'agent qui l'a lancé, au lieu
   de « Agent indisponible » (nom repris du tableau des sous-agents).
+- Sous-agents à la manière de Hermes Agent :
+  - Un seul bilan : par défaut, l'agent qui lance les sous-agents n'est plus réveillé par chaque
+    résultat ; il reçoit un message unique quand tous sont terminés, avec chaque résultat ou cause
+    d'échec (`waitForAll: false` rend l'ancien comportement).
+  - Limite de sous-agents simultanés : `maxParallel` (3 par défaut, jusqu'à 8). Les autres tâches
+    restent dans « À faire » et démarrent dès qu'une place se libère ; leur délai compte à partir de
+    ce moment.
+  - Outils utilisés : chaque carte du tableau indique les outils appelés par le sous-agent et leur
+    nombre, et signale « Aucun outil utilisé : résultat non vérifié » ; le bilan donne les mêmes
+    informations à l'agent. La trace de chaque tour garde désormais le nom de l'outil appelé ; pour
+    l'outil `execute` des agents en mode code (dont Albert), ce sont les outils que son code a appelés,
+    ou « code » s'il n'en a appelé aucun.
+  - Migration 72 (colonnes de lot, de limite et d'outils dans `subagent_runs`). Le tableau distant
+    reçoit ces champs en option : un serveur plus ancien continue de fonctionner.
 
 ## [0.80.0-edu.2] - 2026-12-01
 

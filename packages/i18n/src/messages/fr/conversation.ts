@@ -258,5 +258,7 @@ export const messages = {
   "conversation.subagents.stop": "Arrêter",
   "conversation.subagents.stopError": "OpenBot n'a pas pu arrêter ce sous-agent.",
   "conversation.subagents.deadline": "arrêt à {time}",
+  "conversation.subagents.tools": "Outils : {tools} ({count} appels)",
+  "conversation.subagents.noTools": "Aucun outil utilisé : résultat non vérifié",
   "conversation.tasks.title": "Fils",
 } as const satisfies PartialTranslation<typeof source>;
